@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.time.Period;
 
 /**
- * Cliente da PapperArt: entra na área de compras.
+ * Cliente da Paper Art: entra na área de compras.
  */
 public class Cliente extends Usuario {
 

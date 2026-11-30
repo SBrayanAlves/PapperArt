@@ -1,5 +1,5 @@
 -- =====================================================================
--- PapperArt: criação do banco
+-- Paper Art: criação do banco
 -- Rode este arquivo dentro de um banco vazio no PostgreSQL (ex: papperart).
 -- Pode rodar de novo quando quiser: ele apaga as tabelas e cria do zero.
 -- =====================================================================
@@ -116,10 +116,10 @@ INSERT INTO cliente (nome, email, senha_hash, cpf, data_nascimento, telefone) VA
      '11144477735', '2008-02-14', '61999990003');
 
 INSERT INTO funcionario (nome, email, senha_hash, cargo, ativo) VALUES
-    ('Administradora', 'admin@papperart.com',
+    ('Administradora', 'admin@paperart.com',
      '600000:7o3fbOeGGtKq5FPcnG5VxQ==:SIwEX6v9ciXXVp0hrdllavdb2fmArADZqJcOjiF9Rsw=',
      'Gerente', TRUE),
-    ('Ex-atendente',   'atendente@papperart.com',
+    ('Ex-atendente',   'atendente@paperart.com',
      '600000:j9NarVPfZ9Gwt2sIIJU/Fg==:HRW4cTAnNlmBxOf7R2Shi0zakzkkOssKtMu0iCsl+LA=',
      'Atendente', FALSE);  -- desativada: não consegue entrar (RN14)
 

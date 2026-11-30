@@ -1,7 +1,7 @@
 package br.com.papperart.model;
 
 /**
- * Funcionário da PapperArt: entra na área de gestão (produtos, clientes e pedidos).
+ * Funcionário da Paper Art: entra na área de gestão (produtos, clientes e pedidos).
  */
 public class Funcionario extends Usuario {
 

@@ -1,6 +1,6 @@
-# 🎨 PapperArt
+# 🎨 Paper Art
 
-Sistema desktop da **PapperArt**, uma papelaria, com duas áreas: **compras**, pro cliente, e **gestão**, pra quem trabalha na loja.
+Sistema desktop da **Paper Art**, uma papelaria: quem trabalha na loja cadastra os produtos, os clientes e os funcionários e registra as vendas no **caixa**.
 
 Projeto N2 de **Programação Orientada a Objetos** (UniEuro, prof. Aldo Henrique).
 
@@ -30,7 +30,7 @@ Criadas pelo `banco.sql`, só existem no banco local.
 
 | Área | E-mail | Senha |
 |---|---|---|
-| Gestão | `admin@papperart.com` | `Admin1234` |
+| Gestão | `admin@paperart.com` | `Admin1234` |
 | Compras | `ana.souza@email.com` | `Cliente123` |
 
 ## 📂 Organização
