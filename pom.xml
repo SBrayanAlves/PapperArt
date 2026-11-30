@@ -7,8 +7,8 @@
     <groupId>br.com.papperart</groupId>
     <artifactId>papperart</artifactId>
     <version>0.1.0</version>
-    <name>PapperArt</name>
-    <description>Sistema da papelaria PapperArt (Projeto N2 de POO)</description>
+    <name>Paper Art</name>
+    <description>Sistema da papelaria Paper Art (Projeto N2 de POO)</description>
 
     <properties>
         <!-- O projeto exige Java 17 ou superior -->

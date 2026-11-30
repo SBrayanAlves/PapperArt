@@ -5,7 +5,7 @@ import br.com.papperart.exception.EstoqueInsuficienteException;
 import java.math.BigDecimal;
 
 /**
- * Um produto vendido pela PapperArt.
+ * Um produto vendido pela Paper Art.
  * <p>
  * Não tem subclasses: caneta, caderno e mochila se comportam igual no sistema
  * (têm preço, estoque e são vendidos). O que muda entre eles é só a categoria.

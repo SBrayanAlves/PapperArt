@@ -90,6 +90,24 @@ public class Pedido implements Precificavel {
         }
     }
 
+    /** RN04 e RN06: troca a quantidade de um item que já está no pedido, sem passar do estoque. */
+    public void alterarQuantidade(Produto produto, int quantidade) throws EstoqueInsuficienteException {
+        exigirAberto();
+        ItemPedido item = buscarItem(produto);
+        if (item == null) {
+            throw new IllegalArgumentException("Esse produto não está no pedido.");
+        }
+        if (quantidade <= 0) {
+            throw new IllegalArgumentException("A quantidade tem que ser maior que zero.");
+        }
+        int estoque = item.getProduto().getEstoque();
+        if (quantidade > estoque) {
+            throw new EstoqueInsuficienteException("Estoque insuficiente de " + item.getProduto().getNome()
+                    + ": tem " + estoque + ", o pedido ficaria com " + quantidade + ".");
+        }
+        item.setQuantidade(quantidade);
+    }
+
     // ---------- Pagamentos ----------
 
     /** RN06: só pedido ABERTO recebe pagamentos. Cada um já é conferido na hora. */
@@ -100,6 +118,12 @@ public class Pedido implements Precificavel {
         }
         pagamento.validar();
         pagamentos.add(pagamento);
+    }
+
+    /** RN06: tira um pagamento (só em pedido ABERTO). Pra "alterar" um pagamento, tira e adiciona outro. */
+    public void removerPagamento(Pagamento pagamento) {
+        exigirAberto();
+        pagamentos.remove(pagamento);
     }
 
     // ---------- Mudanças de status ----------
