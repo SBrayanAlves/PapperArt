@@ -175,6 +175,28 @@ public class Pedido implements Precificavel {
         status = StatusPedido.CANCELADO;
     }
 
+    /**
+     * RN16: só pedido ABERTO ou CANCELADO pode ser excluído. Pedido pago ou entregue
+     * é histórico, e o estoque dele já baixou.
+     */
+    public boolean podeSerExcluido() {
+        return status == StatusPedido.ABERTO || status == StatusPedido.CANCELADO;
+    }
+
+    /** O total que já foi pago (a soma dos pagamentos). */
+    public BigDecimal calcularTotalPago() {
+        BigDecimal pago = BigDecimal.ZERO;
+        for (Pagamento pagamento : pagamentos) {
+            pago = pago.add(pagamento.getValor());
+        }
+        return pago;
+    }
+
+    /** Quanto falta pagar (nunca negativo). */
+    public BigDecimal calcularFaltaPagar() {
+        return calcularTotal().subtract(calcularTotalPago()).max(BigDecimal.ZERO);
+    }
+
     /** Total do pedido: a soma dos itens. */
     @Override
     public BigDecimal calcularTotal() {

@@ -77,6 +77,9 @@ classDiagram
         +finalizar()
         +entregar()
         +cancelar()
+        +podeSerExcluido() boolean
+        +calcularTotalPago() BigDecimal
+        +calcularFaltaPagar() BigDecimal
         +calcularTotal() BigDecimal
     }
 
@@ -149,15 +152,16 @@ classDiagram
 
 **Segurança** (pacote `seguranca`):
 - `HashSenha` gera e confere o hash das senhas com PBKDF2, que já vem no Java
-- `Autenticacao` faz o login da área de gestão. Quando o e-mail não existe, ela confere a senha contra um hash falso mesmo assim: o login demora o mesmo tempo nos dois casos, e ninguém descobre quais e-mails têm conta medindo a resposta
+- `Autenticacao` faz o login das 2 áreas. Quando o e-mail não existe, ela confere a senha contra um hash falso mesmo assim: o login demora o mesmo tempo nos dois casos, e ninguém descobre quais e-mails têm conta medindo a resposta
 
-## 🔐 Login e área do sistema
+## 🔐 Login e áreas do sistema
 | Área | Quem entra | O que faz |
 |---|---|---|
-| **Gestão** | Funcionário ativo | Cadastra produtos, clientes e funcionários e registra as vendas no **caixa** |
+| **Compras** | Cliente | Vê a vitrine (banners e produtos), monta o carrinho (o pedido `ABERTO`) e paga |
+| **Gestão** | Funcionário ativo | Acompanha os pedidos (entregar, cancelar, excluir) e cadastra produtos, clientes e funcionários |
 
-- O cliente é cadastrado pela loja e aparece nos pedidos, mas **não tem uma área própria** nesta versão.
-- Cliente e funcionário ficam em **tabelas separadas**: uma conta de cliente nunca vira conta de funcionário. O login da gestão procura o e-mail só na tabela `funcionario`.
+- Na tela de login, a pessoa escolhe **"Sou cliente"** ou **"Sou da loja"**, e cada área procura o e-mail **só na tabela dela**: uma conta de cliente nunca entra na gestão.
+- Cliente e funcionário ficam em **tabelas separadas**: uma conta de cliente nunca vira conta de funcionário.
 - O que cada usuário pode fazer vem do **tipo** dele (`podeGerenciarLoja()`), e não de um campo de permissão que alguém poderia alterar.
 
 ## 🏗️ As camadas do sistema
@@ -191,6 +195,7 @@ classDiagram
         +salvarFinalizacao(Pedido pedido)
         +buscarAbertoDoCliente(int clienteId) Pedido
         +listarResumo() List~PedidoResumo~
+        +listarResumoDoCliente(int clienteId) List~PedidoResumo~
     }
     class ClienteDAO {
         +buscarPorEmail(String email) Cliente
@@ -210,7 +215,8 @@ classDiagram
 - **`Dao<T>`** é o contrato do CRUD. As 4 classes que o implementam têm todo o SQL, sempre com `PreparedStatement`: o que o usuário digita nunca vira código SQL (proteção contra *SQL Injection*).
 - **`ItemPedidoDAO` e `PagamentoDAO` não são públicos:** item e pagamento só existem dentro do pedido (composição), então só o `PedidoDAO` mexe neles, sempre dentro de uma transação.
 - **Transação (`commit`/`rollback`):** `PedidoDAO.salvarFinalizacao()` muda o pedido pra `PAGO` e baixa o estoque dos produtos. Se faltar estoque em qualquer item, o `rollback` desfaz também a mudança do pedido.
-- **JOIN:** `PedidoDAO.listarResumo()` junta `pedido`, `cliente` e `item_pedido` pra mostrar o nome do cliente e o total de cada pedido.
+- **JOIN:** `PedidoDAO.listarResumo()` junta `pedido`, `cliente` e `item_pedido` pra mostrar o nome do cliente e o total de cada pedido. Aparece na aba Pedidos da gestão e nos "Meus pedidos" do cliente.
+- **RN16 também no banco:** o `DELETE` do pedido só apaga se ele estiver `ABERTO` ou `CANCELADO`.
 
 ### Telas (pacote `view`)
 ```mermaid
@@ -225,12 +231,19 @@ classDiagram
     PainelCadastro <|-- PainelProdutos
     PainelCadastro <|-- PainelClientes
     PainelCadastro <|-- PainelFuncionarios
-    TelaLogin --> TelaGestao : abre
+    TelaLogin --> TelaLoja : cliente
+    TelaLogin --> TelaGestao : funcionário
+    TelaLoja *-- PainelBanner
+    TelaLoja *-- CartaoProduto
+    TelaLoja --> DialogoPagamento : finalizar compra
+    TelaGestao *-- PainelPedidos
     TelaGestao *-- PainelProdutos
     TelaGestao *-- PainelClientes
     TelaGestao *-- PainelFuncionarios
 ```
 
+- **Área de compras (`TelaLoja`):** o carrossel de banners (`PainelBanner`), a vitrine de produtos (`CartaoProduto`) e o carrinho, que é o pedido `ABERTO` do cliente, **salvo no banco a cada mudança**. O `DialogoPagamento` recebe um ou mais pagamentos e, ao confirmar, chama `pedido.finalizar()` (as regras) e `PedidoDAO.salvarFinalizacao()` (a transação).
+- **Área de gestão (`TelaGestao`):** os pedidos (`PainelPedidos`) e os 3 cadastros.
 - **`PainelCadastro<T>` é abstrata:** a tela comum aos 3 cadastros (formulário, lista, busca, Salvar, Novo e Excluir) fica nela, e cada filha diz só os campos e as colunas.
 - **`Estilo`** reúne as cores da paleta da loja, as fontes e os componentes prontos; **`Formato`** converte o que a pessoa digita (dinheiro, data e telefone).
 
@@ -298,7 +311,7 @@ erDiagram
 - `item_pedido` não aceita o mesmo produto duas vezes no mesmo pedido (`UNIQUE (pedido_id, produto_id)`): adicionar de novo aumenta a quantidade.
 
 ## 📏 Regras de negócio
-As regras (RN01 a RN15) estão em [regras-de-negocio.md](regras-de-negocio.md). No código, os comentários usam os mesmos códigos.
+As regras (RN01 a RN16) estão em [regras-de-negocio.md](regras-de-negocio.md). No código, os comentários usam os mesmos códigos.
 
 O banco também garante parte delas: `UNIQUE` no e-mail e no CPF (RN02, RN11), um índice que só permite 1 pedido `ABERTO` por cliente (RN03) e `CHECK` em preço, estoque, quantidade, telefone, CPF e pagamentos.
 
@@ -306,6 +319,8 @@ O banco também garante parte delas: `UNIQUE` no e-mail e no CPF (RN02, RN11), u
 ```
 ABERTO (carrinho) ──finalizar()──▶ PAGO ──entregar()──▶ ENTREGUE
       └──cancelar()──▶ CANCELADO
+
+Só pedido ABERTO ou CANCELADO pode ser excluído (RN16): podeSerExcluido()
 ```
 
 ## 🎓 Conceitos de POO (pra tabela do artigo)

@@ -1,6 +1,8 @@
 # 🎨 Paper Art
 
-Sistema desktop da **Paper Art**, uma papelaria: quem trabalha na loja cadastra os produtos, os clientes e os funcionários e registra as vendas no **caixa**.
+Sistema desktop da **Paper Art**, uma papelaria, com duas áreas:
+- **Compras**, pro **cliente**: a vitrine com os banners da loja, o carrinho e o pagamento (Pix, cartão ou dinheiro)
+- **Gestão**, pra quem **trabalha na loja**: os pedidos e os cadastros de produtos, clientes e funcionários
 
 Projeto N2 de **Programação Orientada a Objetos** (UniEuro, prof. Aldo Henrique).
 
@@ -50,10 +52,11 @@ O script cria as 6 tabelas e os dados de exemplo. Pode rodar de novo quando quis
 ### 🔑 Contas de demonstração
 Criadas pelo `banco.sql`, só existem no banco local.
 
-| Conta | E-mail | Senha | Pra testar |
-|---|---|---|---|
-| Gerente | `admin@paperart.com` | `Admin1234` | A área de gestão completa |
-| Ex-atendente | `atendente@paperart.com` | `Admin1234` | Funcionária **desativada**: o login é barrado (RN14) |
+| Conta | Entre como | E-mail | Senha | Pra testar |
+|---|---|---|---|---|
+| Cliente | **Sou cliente** | `ana.souza@email.com` | `Cliente123` | A loja. A Ana já tem um **carrinho** com folhas que ela separou (RN03) |
+| Gerente | **Sou da loja** | `admin@paperart.com` | `Admin1234` | A área de gestão completa |
+| Ex-atendente | **Sou da loja** | `atendente@paperart.com` | `Admin1234` | Funcionária **desativada**: o login é barrado (RN14) |
 
 ### 🩺 Se der erro
 | Mensagem | O que conferir |
@@ -81,9 +84,10 @@ O código é dividido em **camadas**. A tela só conversa com o `model` e com o 
 ## 📌 Andamento
 - [x] **Checkpoint (11/11):** diagrama de classes, classes de domínio com herança, `banco.sql` e commits dos integrantes
 - [x] Camada de acesso a dados: conexão e CRUD das 6 tabelas, com transação e JOIN
-- [x] Login da área de gestão
-- [x] Cadastros de produtos, clientes e funcionários
-- [ ] Caixa: pedidos, itens, pagamentos e finalização
+- [x] Login das 2 áreas
+- [x] Gestão: cadastros de produtos, clientes e funcionários
+- [x] Compras: vitrine, carrinho e pagamento, com a finalização numa transação
+- [x] Gestão: pedidos (lista com JOIN, entregar, cancelar e excluir)
 - [ ] **Entrega e apresentação (02/12)**
 
 ## 🤖 Uso de IA

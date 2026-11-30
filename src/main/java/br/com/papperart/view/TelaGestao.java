@@ -28,6 +28,7 @@ public class TelaGestao extends JFrame {
     private final JPanel conteudo = new JPanel(cartoes);
     private final JPanel menu = new JPanel(new FlowLayout(FlowLayout.CENTER, 36, 6));
     private final Map<String, JButton> botoesMenu = new LinkedHashMap<>();
+    private final Map<String, Runnable> atualizacoes = new LinkedHashMap<>();
 
     public TelaGestao(Funcionario funcionario) {
         super("Paper Art · Gestão da loja");
@@ -48,10 +49,15 @@ public class TelaGestao extends JFrame {
         conteudo.setBackground(Estilo.BRANCO);
         add(conteudo, BorderLayout.CENTER);
 
-        adicionarSecao("Produtos", new PainelProdutos());
-        adicionarSecao("Clientes", new PainelClientes());
-        adicionarSecao("Funcionários", new PainelFuncionarios(funcionario));
-        mostrar("Produtos");
+        PainelPedidos pedidos = new PainelPedidos();
+        PainelProdutos produtos = new PainelProdutos();
+        PainelClientes clientes = new PainelClientes();
+        PainelFuncionarios funcionarios = new PainelFuncionarios(funcionario);
+        adicionarSecao("Pedidos", pedidos, pedidos::carregar);
+        adicionarSecao("Produtos", produtos, produtos::carregar);
+        adicionarSecao("Clientes", clientes, clientes::carregar);
+        adicionarSecao("Funcionários", funcionarios, funcionarios::carregar);
+        mostrar("Pedidos");
 
         setSize(1200, 760);
         setMinimumSize(new Dimension(1000, 600));
@@ -89,9 +95,13 @@ public class TelaGestao extends JFrame {
         return cabecalho;
     }
 
-    /** Coloca uma seção nova no menu (Produtos, Clientes...). */
-    private void adicionarSecao(String nome, JComponent painel) {
+    /**
+     * Coloca uma seção nova no menu (Pedidos, Produtos...). O {@code atualizar} roda toda vez
+     * que a seção aparece: assim um pedido feito na loja aparece aqui na hora.
+     */
+    private void adicionarSecao(String nome, JComponent painel, Runnable atualizar) {
         conteudo.add(painel, nome);
+        atualizacoes.put(nome, atualizar);
         JButton botao = new JButton(nome.toUpperCase());
         botao.setFont(Estilo.fonte(Font.BOLD, 15));
         botao.setForeground(Estilo.ROSA_FORTE);
@@ -106,6 +116,7 @@ public class TelaGestao extends JFrame {
     /** Mostra a seção e sublinha o item dela no menu. */
     private void mostrar(String nome) {
         cartoes.show(conteudo, nome);
+        atualizacoes.get(nome).run(); // busca os dados de novo no banco
         botoesMenu.forEach((secao, botao) -> botao.setBorder(secao.equals(nome)
                 ? BorderFactory.createMatteBorder(0, 0, 3, 0, Estilo.ROSA)
                 : BorderFactory.createEmptyBorder(0, 0, 3, 0)));

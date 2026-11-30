@@ -19,9 +19,9 @@ import java.awt.event.MouseEvent;
  */
 public class BotaoArredondado extends JButton {
 
-    private final Color corFundo;
-    private final Color corMouse;
-    private final Color corBorda; // null = sem borda
+    private Color corFundo;
+    private Color corMouse;
+    private Color corBorda; // null = sem borda
     private boolean mouseEmCima;
 
     /** Botão cheio, ex: azul com texto branco. */
@@ -58,6 +58,15 @@ public class BotaoArredondado extends JButton {
                 repaint();
             }
         });
+    }
+
+    /** Troca as cores (ex: o botão selecionado de um seletor). */
+    public void setCores(Color corFundo, Color corMouse, Color corTexto, Color corBorda) {
+        this.corFundo = corFundo;
+        this.corMouse = corMouse;
+        this.corBorda = corBorda;
+        setForeground(corTexto);
+        repaint();
     }
 
     @Override
