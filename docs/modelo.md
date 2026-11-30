@@ -1,7 +1,7 @@
 # 🧩 Modelo do Sistema
 ← [README](../README.md) · [Visão do projeto](visao.md) · [Regras de negócio](regras-de-negocio.md)
 
-> Versão inicial (checkpoint de 11/11). Pode mudar durante o projeto, mas no final **tem que bater com o código**.
+> Atualizado em 30/11, igual ao código. A primeira versão foi a do checkpoint de 11/11.
 
 ## 📐 Diagrama de classes
 
@@ -70,8 +70,10 @@ classDiagram
         -List~ItemPedido~ itens
         -List~Pagamento~ pagamentos
         +adicionarItem(Produto produto, int quantidade)
+        +alterarQuantidade(Produto produto, int quantidade)
         +removerItem(Produto produto)
         +adicionarPagamento(Pagamento pagamento)
+        +removerPagamento(Pagamento pagamento)
         +finalizar()
         +entregar()
         +cancelar()
@@ -141,19 +143,96 @@ classDiagram
 - `EstoqueInsuficienteException`: pedir mais unidades do que tem em estoque
 - `PagamentoInvalidoException`: pagamento que quebra a própria regra (ex: débito parcelado, dinheiro que não cobre o valor)
 - `LoginInvalidoException`: e-mail ou senha errados, ou funcionário desativado
+- `BancoDeDadosException`: problema no banco (fora do ar, e-mail repetido, registro ligado a um pedido). Não é regra de negócio: é o erro técnico do banco traduzido numa mensagem que o usuário entende
 
 > Entrada inválida (preço negativo, e-mail sem @, CPF errado) usa a `IllegalArgumentException` do próprio Java. As exceções personalizadas ficam pras **regras de negócio**.
 
-**Segurança** (pacote `seguranca`): a classe `HashSenha` gera e confere o hash das senhas com PBKDF2, que já vem no Java.
+**Segurança** (pacote `seguranca`):
+- `HashSenha` gera e confere o hash das senhas com PBKDF2, que já vem no Java
+- `Autenticacao` faz o login da área de gestão. Quando o e-mail não existe, ela confere a senha contra um hash falso mesmo assim: o login demora o mesmo tempo nos dois casos, e ninguém descobre quais e-mails têm conta medindo a resposta
 
-## 🔐 Login e áreas do sistema
+## 🔐 Login e área do sistema
 | Área | Quem entra | O que faz |
 |---|---|---|
-| **Compras** | Cliente | Vê os produtos, monta o carrinho (pedido `ABERTO`) e paga |
-| **Gestão** | Funcionário ativo | Cadastra produtos, clientes e funcionários e acompanha os pedidos |
+| **Gestão** | Funcionário ativo | Cadastra produtos, clientes e funcionários e registra as vendas no **caixa** |
 
-- A área é decidida pelo **tipo do usuário** (`podeGerenciarLoja()`), e não por um campo de permissão.
-- Cliente e funcionário ficam em **tabelas separadas**: uma conta de cliente nunca vira conta de funcionário.
+- O cliente é cadastrado pela loja e aparece nos pedidos, mas **não tem uma área própria** nesta versão.
+- Cliente e funcionário ficam em **tabelas separadas**: uma conta de cliente nunca vira conta de funcionário. O login da gestão procura o e-mail só na tabela `funcionario`.
+- O que cada usuário pode fazer vem do **tipo** dele (`podeGerenciarLoja()`), e não de um campo de permissão que alguém poderia alterar.
+
+## 🏗️ As camadas do sistema
+A tela só conversa com o `model` e com o `dao`. **Ela não tem regra de negócio nem SQL.**
+
+```mermaid
+flowchart LR
+    view["view<br/>telas Swing"] --> model["model<br/>regras de negócio"]
+    view --> dao["dao<br/>todo o SQL"]
+    view --> seguranca["seguranca<br/>login"]
+    seguranca --> dao
+    dao --> model
+    dao --> banco[("PostgreSQL")]
+```
+
+### Acesso a dados (pacote `dao`)
+```mermaid
+classDiagram
+    class Dao~T~ {
+        <<interface>>
+        +inserir(T objeto)
+        +listar() List~T~
+        +buscarPorId(int id) T
+        +alterar(T objeto)
+        +excluir(int id)
+    }
+    class Conexao {
+        +abrir() Connection$
+    }
+    class PedidoDAO {
+        +salvarFinalizacao(Pedido pedido)
+        +buscarAbertoDoCliente(int clienteId) Pedido
+        +listarResumo() List~PedidoResumo~
+    }
+    class ClienteDAO {
+        +buscarPorEmail(String email) Cliente
+    }
+    class FuncionarioDAO {
+        +buscarPorEmail(String email) Funcionario
+    }
+    Dao <|.. ProdutoDAO
+    Dao <|.. ClienteDAO
+    Dao <|.. FuncionarioDAO
+    Dao <|.. PedidoDAO
+    PedidoDAO --> ItemPedidoDAO
+    PedidoDAO --> PagamentoDAO
+```
+
+- **`Conexao`** lê o `config.properties` e abre a conexão.
+- **`Dao<T>`** é o contrato do CRUD. As 4 classes que o implementam têm todo o SQL, sempre com `PreparedStatement`: o que o usuário digita nunca vira código SQL (proteção contra *SQL Injection*).
+- **`ItemPedidoDAO` e `PagamentoDAO` não são públicos:** item e pagamento só existem dentro do pedido (composição), então só o `PedidoDAO` mexe neles, sempre dentro de uma transação.
+- **Transação (`commit`/`rollback`):** `PedidoDAO.salvarFinalizacao()` muda o pedido pra `PAGO` e baixa o estoque dos produtos. Se faltar estoque em qualquer item, o `rollback` desfaz também a mudança do pedido.
+- **JOIN:** `PedidoDAO.listarResumo()` junta `pedido`, `cliente` e `item_pedido` pra mostrar o nome do cliente e o total de cada pedido.
+
+### Telas (pacote `view`)
+```mermaid
+classDiagram
+    class PainelCadastro~T~ {
+        <<abstract>>
+        #montarObjeto() T*
+        #preencherCampos(T objeto)*
+        #valorDaColuna(T objeto, int coluna) Object*
+        +carregar()
+    }
+    PainelCadastro <|-- PainelProdutos
+    PainelCadastro <|-- PainelClientes
+    PainelCadastro <|-- PainelFuncionarios
+    TelaLogin --> TelaGestao : abre
+    TelaGestao *-- PainelProdutos
+    TelaGestao *-- PainelClientes
+    TelaGestao *-- PainelFuncionarios
+```
+
+- **`PainelCadastro<T>` é abstrata:** a tela comum aos 3 cadastros (formulário, lista, busca, Salvar, Novo e Excluir) fica nela, e cada filha diz só os campos e as colunas.
+- **`Estilo`** reúne as cores da paleta da loja, as fontes e os componentes prontos; **`Formato`** converte o que a pessoa digita (dinheiro, data e telefone).
 
 ## 🗄️ Modelo do banco
 
@@ -235,11 +314,11 @@ ABERTO (carrinho) ──finalizar()──▶ PAGO ──entregar()──▶ ENTR
 |---|---|---|
 | Encapsulamento | Atributos `private`; `setPreco`, `setEstoque`, `setEmail` e `setCpf` validam; `precoUnitario` **não tem setter**; a senha **nunca é guardada**, só o `senhaHash` | Os objetos nunca ficam em estado inválido, e o pedido antigo não muda se o preço mudar |
 | Herança | `Usuario` → `Cliente` e `Funcionario`; `Pagamento` → `PagamentoPix`, `PagamentoCartao` e `PagamentoDinheiro` | Cada um **é um** usuário (ou pagamento), com o seu próprio comportamento |
-| Classe abstrata | `Usuario` e `Pagamento` | Não existe "usuário genérico" nem "pagamento genérico" |
-| Polimorfismo | `podeGerenciarLoja()` decide a área de cada usuário; `Pedido.finalizar()` chama `validar()` em cada item da `List<Pagamento>` | Cada tipo responde do seu jeito |
-| Interface | `Precificavel`, em `Pedido` e `ItemPedido` | Os dois têm um valor total |
+| Classe abstrata | `Usuario` e `Pagamento`; nas telas, `PainelCadastro` | Não existe "usuário genérico" nem "pagamento genérico" |
+| Polimorfismo | `Pedido.finalizar()` chama `validar()` em cada item da `List<Pagamento>`; nas telas, o `salvar()` do `PainelCadastro` chama `montarObjeto()`, e roda a versão de cada filha | Cada tipo responde do seu jeito |
+| Interface | `Precificavel`, em `Pedido` e `ItemPedido`; `Dao<T>`, nos 4 DAOs | Classes diferentes cumprem o mesmo contrato |
 | Composição | `Pedido` ◆ `ItemPedido` e `Pedido` ◆ `Pagamento` | Item e pagamento não existem sem o pedido |
-| Exceção personalizada | `EstoqueInsuficienteException`, `PagamentoInvalidoException` e `LoginInvalidoException` | Regras de negócio mostradas na tela |
+| Exceção personalizada | `EstoqueInsuficienteException`, `PagamentoInvalidoException` e `LoginInvalidoException` (regras de negócio); `BancoDeDadosException` (erros do banco) | Mostradas na tela, sem fechar o sistema |
 
 ### Por que o modelo é assim
 - **`Produto` não tem subclasses:** caneta e caderno se comportam igual no sistema; só os dados mudam. Herança é pra quando o **comportamento** muda, então a diferença virou o atributo `categoria`.
