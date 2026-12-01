@@ -24,6 +24,14 @@
             <version>42.7.7</version>
         </dependency>
 
+        <!-- FlatLaf (D33): só a APARÊNCIA do Swing (botões, campos, listas e barras flat).
+             É uma biblioteca, não um framework: as telas continuam sendo Swing puro -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.8</version>
+        </dependency>
+
         <!-- Testes das regras de negócio -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

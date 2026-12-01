@@ -87,6 +87,8 @@ public final class Conexao {
             mensagem = "Não foi possível " + acao + ": ele está ligado a um pedido.";
         } else if (estado.equals("23514")) { // CHECK: valor fora das regras do banco
             mensagem = "Não foi possível " + acao + ": algum dado está fora das regras.";
+        } else if (estado.equals("22001")) { // texto maior que a coluna, ex: nome com mais de 100 letras
+            mensagem = "Não foi possível " + acao + ": algum texto passou do tamanho máximo.";
         } else if (estado.startsWith("08")) { // problema de conexão
             mensagem = "A conexão com o banco de dados caiu. Tente de novo.";
         } else {

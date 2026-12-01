@@ -48,18 +48,22 @@ public class PedidoDAO implements Dao<Pedido> {
             "UPDATE pedido SET status = 'PAGO' WHERE id = ? AND status = 'ABERTO'";
     private static final String BAIXAR_ESTOQUE =
             "UPDATE produto SET estoque = estoque - ? WHERE id = ? AND estoque >= ?";
+    // RN16: só apaga pedido ABERTO ou CANCELADO. Os itens e os pagamentos vão junto (ON DELETE CASCADE)
     private static final String EXCLUIR =
-            "DELETE FROM pedido WHERE id = ?"; // os itens e os pagamentos vão junto (ON DELETE CASCADE)
+            "DELETE FROM pedido WHERE id = ? AND status IN ('ABERTO', 'CANCELADO')";
 
     // E4: a lista da tela, com JOIN entre pedido, cliente e itens (o total é a soma dos itens)
-    private static final String LISTAR_RESUMO =
+    private static final String SELECT_RESUMO =
             "SELECT pe.id, c.nome AS cliente, pe.data, pe.status, "
             + "COALESCE(SUM(i.quantidade * i.preco_unitario), 0) AS total "
             + "FROM pedido pe "
             + "JOIN cliente c ON c.id = pe.cliente_id "
-            + "LEFT JOIN item_pedido i ON i.pedido_id = pe.id "
-            + "GROUP BY pe.id, c.nome, pe.data, pe.status "
-            + "ORDER BY pe.data DESC, pe.id DESC";
+            + "LEFT JOIN item_pedido i ON i.pedido_id = pe.id ";
+    private static final String AGRUPAR_RESUMO =
+            "GROUP BY pe.id, c.nome, pe.data, pe.status ORDER BY pe.data DESC, pe.id DESC";
+    private static final String LISTAR_RESUMO = SELECT_RESUMO + AGRUPAR_RESUMO;
+    private static final String LISTAR_RESUMO_DO_CLIENTE =
+            SELECT_RESUMO + "WHERE pe.cliente_id = ? " + AGRUPAR_RESUMO;
 
     // ---------- CRUD (interface Dao) ----------
 
@@ -154,7 +158,10 @@ public class PedidoDAO implements Dao<Pedido> {
         try (Connection conexao = Conexao.abrir();
              PreparedStatement comando = conexao.prepareStatement(EXCLUIR)) {
             comando.setInt(1, id);
-            comando.executeUpdate();
+            if (comando.executeUpdate() == 0) {
+                throw new BancoDeDadosException("Esse pedido não pode ser excluído: "
+                        + "só pedido aberto ou cancelado. Pedido pago ou entregue é histórico.");
+            }
         } catch (SQLException e) {
             throw Conexao.erro("excluir o pedido", e);
         }
@@ -227,10 +234,28 @@ public class PedidoDAO implements Dao<Pedido> {
 
     /** E4: a lista de pedidos da tela, com o nome do cliente e o total (JOIN). */
     public List<PedidoResumo> listarResumo() throws BancoDeDadosException {
-        List<PedidoResumo> resumos = new ArrayList<>();
         try (Connection conexao = Conexao.abrir();
-             PreparedStatement comando = conexao.prepareStatement(LISTAR_RESUMO);
-             ResultSet linhas = comando.executeQuery()) {
+             PreparedStatement comando = conexao.prepareStatement(LISTAR_RESUMO)) {
+            return lerResumos(comando);
+        } catch (SQLException e) {
+            throw Conexao.erro("listar os pedidos", e);
+        }
+    }
+
+    /** Os pedidos de um cliente só (os "Meus pedidos" da área de compras), com o mesmo JOIN. */
+    public List<PedidoResumo> listarResumoDoCliente(int clienteId) throws BancoDeDadosException {
+        try (Connection conexao = Conexao.abrir();
+             PreparedStatement comando = conexao.prepareStatement(LISTAR_RESUMO_DO_CLIENTE)) {
+            comando.setInt(1, clienteId);
+            return lerResumos(comando);
+        } catch (SQLException e) {
+            throw Conexao.erro("listar os pedidos", e);
+        }
+    }
+
+    private List<PedidoResumo> lerResumos(PreparedStatement comando) throws SQLException {
+        List<PedidoResumo> resumos = new ArrayList<>();
+        try (ResultSet linhas = comando.executeQuery()) {
             while (linhas.next()) {
                 resumos.add(new PedidoResumo(
                         linhas.getInt("id"),
@@ -239,8 +264,6 @@ public class PedidoDAO implements Dao<Pedido> {
                         StatusPedido.valueOf(linhas.getString("status")),
                         linhas.getBigDecimal("total")));
             }
-        } catch (SQLException e) {
-            throw Conexao.erro("listar os pedidos", e);
         }
         return resumos;
     }
