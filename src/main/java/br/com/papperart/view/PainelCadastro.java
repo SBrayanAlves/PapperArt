@@ -1,6 +1,7 @@
 package br.com.papperart.view;
 
 import br.com.papperart.dao.Dao;
+import br.com.papperart.exception.AcessoNegadoException;
 import br.com.papperart.exception.BancoDeDadosException;
 
 import javax.swing.BorderFactory;
@@ -244,7 +245,7 @@ public abstract class PainelCadastro<T> extends JPanel {
         try {
             modelo.setRegistros(dao.listar());
             atualizarContagem();
-        } catch (BancoDeDadosException e) {
+        } catch (BancoDeDadosException | AcessoNegadoException e) {
             Estilo.erro(this, e.getMessage());
         }
     }
@@ -269,6 +270,8 @@ public abstract class PainelCadastro<T> extends JPanel {
             Estilo.aviso(this, e.getMessage()); // regra quebrada, ex: "O preço tem que ser maior que zero."
         } catch (BancoDeDadosException e) {
             Estilo.erro(this, e.getMessage()); // ex: e-mail repetido, banco fora do ar
+        } catch (AcessoNegadoException e) {
+            Estilo.erro(this, e.getMessage()); // RN17: o perfil de quem está logado não permite
         }
     }
 
@@ -293,6 +296,10 @@ public abstract class PainelCadastro<T> extends JPanel {
             status.setText(maiuscula(nome) + " excluído.");
         } catch (BancoDeDadosException e) {
             // Ex: registro ligado a um pedido não pode ser excluído (chave estrangeira)
+            Estilo.erro(this, e.getMessage());
+        } catch (IllegalStateException e) {
+            Estilo.aviso(this, e.getMessage()); // ex: RN17, excluir o último gerente
+        } catch (AcessoNegadoException e) {
             Estilo.erro(this, e.getMessage());
         }
     }

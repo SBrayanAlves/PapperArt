@@ -1,10 +1,12 @@
 package br.com.papperart.view;
 
-import br.com.papperart.dao.FuncionarioDAO;
 import br.com.papperart.model.Funcionario;
+import br.com.papperart.model.Perfil;
+import br.com.papperart.seguranca.FuncionarioDAOProtegido;
 
 import javax.swing.BorderFactory;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JPasswordField;
 import javax.swing.JTable;
@@ -15,8 +17,12 @@ import java.awt.Font;
 import java.util.List;
 
 /**
- * Seção de funcionários. Além do cadastro, controla quem pode entrar no sistema (RN14):
- * quem saiu da loja é desativado, sem apagar o histórico.
+ * Seção de funcionários, só do gerente (RN17). Além do cadastro, controla quem pode entrar
+ * no sistema (RN14: quem saiu da loja é desativado, sem apagar o histórico) e o que cada um
+ * pode fazer lá dentro (o {@link Perfil}).
+ * <p>
+ * Grava pelo {@link FuncionarioDAOProtegido}, que confere no banco se quem está logado é
+ * gerente antes de cada operação.
  */
 public class PainelFuncionarios extends PainelCadastro<Funcionario> {
 
@@ -24,17 +30,19 @@ public class PainelFuncionarios extends PainelCadastro<Funcionario> {
 
     private final JTextField campoNome = Estilo.campo();
     private final JTextField campoEmail = Estilo.campo();
-    private final JTextField campoCargo = Estilo.campo();
+    private final JComboBox<Perfil> campoPerfil = Estilo.combo(Perfil.values());
     private final JPasswordField campoSenha = Estilo.campoSenha();
     private final JCheckBox campoAtivo = new JCheckBox("Ativo: pode entrar no sistema");
 
     public PainelFuncionarios(Funcionario logado) {
-        super("Funcionários", "funcionário", new String[] {"Código", "Nome", "E-mail", "Cargo", "Situação"},
-                new FuncionarioDAO(), "Buscar funcionário pelo nome");
+        super("Funcionários", "funcionário", new String[] {"Código", "Nome", "E-mail", "Perfil", "Situação"},
+                new FuncionarioDAOProtegido(logado), "Buscar funcionário pelo nome");
         this.logado = logado;
         campoAtivo.setOpaque(false);
         campoAtivo.setFont(Estilo.fonte(Font.BOLD, 13));
         campoAtivo.setFocusPainted(false);
+        Mascara.limite(campoNome, 100);
+        Mascara.limite(campoEmail, 150);
         montarTela();
     }
 
@@ -43,7 +51,7 @@ public class PainelFuncionarios extends PainelCadastro<Funcionario> {
         return List.of(
                 Estilo.campoComRotulo("Nome", campoNome),
                 Estilo.campoComRotulo("E-mail (é o login)", campoEmail),
-                PainelClientes.ladoALado(Estilo.campoComRotulo("Cargo", campoCargo),
+                PainelClientes.ladoALado(Estilo.campoComRotulo("Perfil", campoPerfil),
                         Estilo.campoComRotulo("Senha", campoSenha)),
                 campoAtivo);
     }
@@ -51,12 +59,16 @@ public class PainelFuncionarios extends PainelCadastro<Funcionario> {
     @Override
     protected Funcionario montarObjeto() {
         Funcionario atual = emEdicao();
+        Perfil perfil = (Perfil) campoPerfil.getSelectedItem();
         boolean ehVoceMesmo = atual != null && atual.getId() == logado.getId();
         if (ehVoceMesmo && !campoAtivo.isSelected()) {
             throw new IllegalArgumentException("Você não pode desativar a sua própria conta.");
         }
+        if (ehVoceMesmo && perfil != atual.getPerfil()) {
+            throw new IllegalArgumentException("Você não pode mudar o seu próprio perfil.");
+        }
 
-        Funcionario funcionario = new Funcionario(campoNome.getText(), campoEmail.getText(), campoCargo.getText());
+        Funcionario funcionario = new Funcionario(campoNome.getText(), campoEmail.getText(), perfil);
 
         String senha = new String(campoSenha.getPassword());
         if (!senha.isEmpty()) {
@@ -90,7 +102,7 @@ public class PainelFuncionarios extends PainelCadastro<Funcionario> {
     protected void preencherCampos(Funcionario funcionario) {
         campoNome.setText(funcionario.getNome());
         campoEmail.setText(funcionario.getEmail());
-        campoCargo.setText(funcionario.getCargo());
+        campoPerfil.setSelectedItem(funcionario.getPerfil());
         campoSenha.setText("");
         campoSenha.putClientProperty(Estilo.DICA, "mantém a atual"); // vazia = não muda a senha
         campoSenha.repaint();
@@ -101,7 +113,7 @@ public class PainelFuncionarios extends PainelCadastro<Funcionario> {
     protected void limparCampos() {
         campoNome.setText("");
         campoEmail.setText("");
-        campoCargo.setText("");
+        campoPerfil.setSelectedItem(Perfil.ATENDENTE); // o padrão é o perfil com menos poder
         campoSenha.setText("");
         campoSenha.putClientProperty(Estilo.DICA, null); // funcionário novo: a senha é obrigatória
         campoSenha.repaint();
@@ -114,7 +126,7 @@ public class PainelFuncionarios extends PainelCadastro<Funcionario> {
             case 0 -> funcionario.getId();
             case 1 -> funcionario.getNome();
             case 2 -> funcionario.getEmail();
-            case 3 -> funcionario.getCargo();
+            case 3 -> funcionario.getPerfil().getNome();
             default -> funcionario.isAtivo() ? "Ativo" : "Desativado";
         };
     }

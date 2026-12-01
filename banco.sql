@@ -33,7 +33,8 @@ CREATE TABLE funcionario (
     nome        VARCHAR(100) NOT NULL,
     email       VARCHAR(150) NOT NULL UNIQUE,  -- login
     senha_hash  VARCHAR(255) NOT NULL,         -- só o hash (RN13)
-    cargo       VARCHAR(50)  NOT NULL,
+    perfil      VARCHAR(10)  NOT NULL
+                CHECK (perfil IN ('GERENTE', 'ATENDENTE')),  -- D32: o que ele pode fazer (RN17)
     ativo       BOOLEAN      NOT NULL DEFAULT TRUE  -- RN14: desativado não entra
 );
 
@@ -115,13 +116,16 @@ INSERT INTO cliente (nome, email, senha_hash, cpf, data_nascimento, telefone) VA
      '600000:+9GruT25vcMTkXZXkRFK0g==:dwj/yGj2OtNKikq4JrJVooSU5eEPtb2GnLADhhBEIxQ=',
      '11144477735', '2008-02-14', '61999990003');
 
-INSERT INTO funcionario (nome, email, senha_hash, cargo, ativo) VALUES
+INSERT INTO funcionario (nome, email, senha_hash, perfil, ativo) VALUES
     ('Administradora', 'admin@paperart.com',
      '600000:7o3fbOeGGtKq5FPcnG5VxQ==:SIwEX6v9ciXXVp0hrdllavdb2fmArADZqJcOjiF9Rsw=',
-     'Gerente', TRUE),
-    ('Ex-atendente',   'atendente@paperart.com',
+     'GERENTE', TRUE),     -- pode tudo
+    ('Atendente',      'atendente@paperart.com',
+     '600000:4ILwtKCO0FtVHdcMjY1VqA==:0E8BsevXcUfD8shmFTCLp6GeQqQJz6KvSKaT6uGT0ac=',
+     'ATENDENTE', TRUE),   -- não vê a seção Funcionários (RN17)
+    ('Ex-atendente',   'ex.atendente@paperart.com',
      '600000:j9NarVPfZ9Gwt2sIIJU/Fg==:HRW4cTAnNlmBxOf7R2Shi0zakzkkOssKtMu0iCsl+LA=',
-     'Atendente', FALSE);  -- desativada: não consegue entrar (RN14)
+     'ATENDENTE', FALSE);  -- desativada: não consegue entrar (RN14)
 
 INSERT INTO produto (nome, descricao, preco, estoque, categoria) VALUES
     ('Caderno universitário 10 matérias', '200 folhas, capa dura',  32.90,  20, 'ESCOLAR'),

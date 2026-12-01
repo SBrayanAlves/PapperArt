@@ -2,6 +2,7 @@ package br.com.papperart.dao;
 
 import br.com.papperart.exception.BancoDeDadosException;
 import br.com.papperart.model.Funcionario;
+import br.com.papperart.model.Perfil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -12,13 +13,17 @@ import java.util.List;
 
 /**
  * Todo o SQL da tabela {@code funcionario}. A senha nunca passa por aqui: só o hash.
+ * <p>
+ * Este DAO não confere permissão. A tela de funcionários usa o
+ * {@code FuncionarioDAOProtegido}, que confere o perfil de quem está logado (RN17) e só
+ * então chama este aqui.
  */
 public class FuncionarioDAO implements Dao<Funcionario> {
 
-    private static final String COLUNAS = "id, nome, email, senha_hash, cargo, ativo";
+    private static final String COLUNAS = "id, nome, email, senha_hash, perfil, ativo";
 
     private static final String INSERIR =
-            "INSERT INTO funcionario (nome, email, senha_hash, cargo, ativo) VALUES (?, ?, ?, ?, ?)";
+            "INSERT INTO funcionario (nome, email, senha_hash, perfil, ativo) VALUES (?, ?, ?, ?, ?)";
     private static final String LISTAR =
             "SELECT " + COLUNAS + " FROM funcionario ORDER BY nome";
     private static final String BUSCAR_POR_ID =
@@ -26,9 +31,11 @@ public class FuncionarioDAO implements Dao<Funcionario> {
     private static final String BUSCAR_POR_EMAIL =
             "SELECT " + COLUNAS + " FROM funcionario WHERE email = ?";
     private static final String ALTERAR =
-            "UPDATE funcionario SET nome = ?, email = ?, senha_hash = ?, cargo = ?, ativo = ? WHERE id = ?";
+            "UPDATE funcionario SET nome = ?, email = ?, senha_hash = ?, perfil = ?, ativo = ? WHERE id = ?";
     private static final String EXCLUIR =
             "DELETE FROM funcionario WHERE id = ?";
+    private static final String CONTAR_GERENTES_ATIVOS =
+            "SELECT COUNT(*) FROM funcionario WHERE perfil = ? AND ativo";
 
     @Override
     public void inserir(Funcionario funcionario) throws BancoDeDadosException {
@@ -117,6 +124,20 @@ public class FuncionarioDAO implements Dao<Funcionario> {
         }
     }
 
+    /** Quantos gerentes ativos a loja tem. RN17: esse número nunca pode chegar a zero. */
+    public int contarGerentesAtivos() throws BancoDeDadosException {
+        try (Connection conexao = Conexao.abrir();
+             PreparedStatement comando = conexao.prepareStatement(CONTAR_GERENTES_ATIVOS)) {
+            comando.setString(1, Perfil.GERENTE.name());
+            try (ResultSet linha = comando.executeQuery()) {
+                linha.next(); // o COUNT sempre devolve 1 linha
+                return linha.getInt(1);
+            }
+        } catch (SQLException e) {
+            throw Conexao.erro("contar os gerentes", e);
+        }
+    }
+
     /** O banco exige o hash (NOT NULL): a senha tem que ser definida antes de salvar. */
     private void exigirSenha(Funcionario funcionario) {
         if (funcionario.getSenhaHash() == null) {
@@ -128,7 +149,7 @@ public class FuncionarioDAO implements Dao<Funcionario> {
         comando.setString(1, funcionario.getNome());
         comando.setString(2, funcionario.getEmail());
         comando.setString(3, funcionario.getSenhaHash());
-        comando.setString(4, funcionario.getCargo());
+        comando.setString(4, funcionario.getPerfil().name()); // "GERENTE" ou "ATENDENTE"
         comando.setBoolean(5, funcionario.isAtivo());
     }
 
@@ -136,7 +157,7 @@ public class FuncionarioDAO implements Dao<Funcionario> {
         Funcionario funcionario = new Funcionario(
                 linha.getString("nome"),
                 linha.getString("email"),
-                linha.getString("cargo"));
+                Perfil.valueOf(linha.getString("perfil"))); // o CHECK do banco garante que é um dos 2
         funcionario.carregarSenhaHash(linha.getString("senha_hash"));
         funcionario.setId(linha.getInt("id"));
         if (!linha.getBoolean("ativo")) {

@@ -52,11 +52,15 @@ public class TelaGestao extends JFrame {
         PainelPedidos pedidos = new PainelPedidos();
         PainelProdutos produtos = new PainelProdutos();
         PainelClientes clientes = new PainelClientes();
-        PainelFuncionarios funcionarios = new PainelFuncionarios(funcionario);
         adicionarSecao("Pedidos", pedidos, pedidos::carregar);
         adicionarSecao("Produtos", produtos, produtos::carregar);
         adicionarSecao("Clientes", clientes, clientes::carregar);
-        adicionarSecao("Funcionários", funcionarios, funcionarios::carregar);
+        // RN17: a seção Funcionários só existe pro gerente. É a 1ª barreira; a 2ª é o
+        // FuncionarioDAOProtegido, que barra mesmo se alguém chegar lá por outro caminho
+        if (funcionario.podeGerenciarFuncionarios()) {
+            PainelFuncionarios funcionarios = new PainelFuncionarios(funcionario);
+            adicionarSecao("Funcionários", funcionarios, funcionarios::carregar);
+        }
         mostrar("Pedidos");
 
         setSize(1200, 760);
@@ -73,13 +77,13 @@ public class TelaGestao extends JFrame {
 
         JLabel ola = new JLabel("Olá, " + funcionario.getNome());
         ola.setFont(Estilo.fonte(Font.BOLD, 15));
-        JLabel cargo = new JLabel(funcionario.getCargo());
-        cargo.setFont(Estilo.fonte(Font.PLAIN, 12));
-        cargo.setForeground(Estilo.CINZA_TEXTO);
+        JLabel perfil = new JLabel(funcionario.getPerfil().getNome());
+        perfil.setFont(Estilo.fonte(Font.PLAIN, 12));
+        perfil.setForeground(Estilo.CINZA_TEXTO);
         JPanel nomes = new JPanel(new GridLayout(2, 1));
         nomes.setOpaque(false);
         nomes.add(ola);
-        nomes.add(cargo);
+        nomes.add(perfil);
 
         JButton sair = Estilo.botaoContorno("Sair");
         sair.addActionListener(e -> {

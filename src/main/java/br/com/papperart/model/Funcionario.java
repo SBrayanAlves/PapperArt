@@ -1,22 +1,33 @@
 package br.com.papperart.model;
 
 /**
- * Funcionário da Paper Art: entra na área de gestão (produtos, clientes e pedidos).
+ * Funcionário da Paper Art: entra na área de gestão (pedidos, produtos e clientes).
+ * <p>
+ * O que ele pode fazer lá depende do {@link Perfil} (D31): o gerente pode tudo; o atendente
+ * não mexe em funcionários (RN17).
  */
 public class Funcionario extends Usuario {
 
-    private String cargo;
+    private Perfil perfil;
     private boolean ativo = true;
 
-    public Funcionario(String nome, String email, String cargo) {
+    public Funcionario(String nome, String email, Perfil perfil) {
         super(nome, email); // A3: a superclasse cuida do nome e do e-mail
-        setCargo(cargo);
+        setPerfil(perfil);
     }
 
     /** Funcionário ativo gerencia a loja. */
     @Override
     public boolean podeGerenciarLoja() {
         return ativo;
+    }
+
+    /**
+     * RN17: só o gerente ATIVO cadastra, altera, desativa e exclui funcionários.
+     * Quem confere isso antes de cada operação é o {@code FuncionarioDAOProtegido}.
+     */
+    public boolean podeGerenciarFuncionarios() {
+        return ativo && perfil.podeGerenciarFuncionarios();
     }
 
     /** RN14: funcionário desativado não entra no sistema. */
@@ -34,16 +45,16 @@ public class Funcionario extends Usuario {
         ativo = true;
     }
 
-    public void setCargo(String cargo) {
-        if (cargo == null || cargo.isBlank()) {
-            throw new IllegalArgumentException("O cargo é obrigatório.");
+    public void setPerfil(Perfil perfil) {
+        if (perfil == null) {
+            throw new IllegalArgumentException("O perfil é obrigatório.");
         }
-        this.cargo = cargo.trim();
+        this.perfil = perfil;
     }
 
     // ---------- Getters ----------
 
-    public String getCargo() { return cargo; }
+    public Perfil getPerfil() { return perfil; }
 
     public boolean isAtivo() { return ativo; }
 }

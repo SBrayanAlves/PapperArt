@@ -6,8 +6,10 @@ import br.com.papperart.seguranca.HashSenha;
 /**
  * Quem entra no sistema: um cliente (área de compras) ou um funcionário (área de gestão).
  * <p>
- * É abstrata (A5): não existe "usuário genérico". O que cada um pode fazer vem do
- * TIPO da classe, e não de um atributo de permissão que alguém poderia alterar.
+ * É abstrata (A5): não existe "usuário genérico". A ÁREA em que cada um entra vem do
+ * TIPO da classe: um Cliente nunca vira Funcionario, porque são classes e tabelas separadas.
+ * Dentro da gestão, o que o funcionário pode fazer vem do {@link Perfil} (D31), que só o
+ * gerente altera (RN17).
  */
 public abstract class Usuario {
 
