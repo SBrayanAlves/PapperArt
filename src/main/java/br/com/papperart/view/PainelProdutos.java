@@ -48,6 +48,10 @@ public class PainelProdutos extends PainelCadastro<Produto> {
                 return this;
             }
         });
+        // O preço só aceita números e vírgula; o estoque, só números (sem o sinal de menos)
+        Mascara.limite(campoNome, 100);
+        Mascara.dinheiro(campoPreco);
+        Mascara.inteiro(campoEstoque, 6);
         montarTela(); // no fim: agora os campos acima já existem
     }
 

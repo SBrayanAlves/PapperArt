@@ -27,6 +27,12 @@ public class PainelClientes extends PainelCadastro<Cliente> {
     public PainelClientes() {
         super("Clientes", "cliente", new String[] {"Código", "Nome", "E-mail", "CPF", "Telefone"},
                 new ClienteDAO(), "Buscar cliente pelo nome");
+        // Cada campo só aceita o que faz sentido (os tamanhos são os mesmos do banco)
+        Mascara.limite(campoNome, 100);
+        Mascara.limite(campoEmail, 150);
+        Mascara.cpf(campoCpf);
+        Mascara.data(campoNascimento);
+        Mascara.telefone(campoTelefone);
         montarTela();
     }
 
@@ -45,9 +51,10 @@ public class PainelClientes extends PainelCadastro<Cliente> {
     protected Cliente montarObjeto() {
         Cliente atual = emEdicao();
 
-        // LGPD: na edição, o CPF aparece escondido. Se ninguém mexeu nele, mantém o que está salvo
-        String cpf = campoCpf.getText().trim();
-        if (atual != null && cpf.equals(atual.getCpfMascarado())) {
+        // LGPD: na edição, o CPF não aparece, só a dica cinza escondida (***.982.247-**).
+        // Campo vazio = mantém o que está salvo, igual à senha
+        String cpf = campoCpf.getText();
+        if (atual != null && cpf.isBlank()) {
             cpf = atual.getCpf();
         }
 
@@ -70,7 +77,9 @@ public class PainelClientes extends PainelCadastro<Cliente> {
     protected void preencherCampos(Cliente cliente) {
         campoNome.setText(cliente.getNome());
         campoEmail.setText(cliente.getEmail());
-        campoCpf.setText(cliente.getCpfMascarado());
+        campoCpf.setText("");
+        campoCpf.putClientProperty(Estilo.DICA, cliente.getCpfMascarado()); // vazio = mantém o CPF
+        campoCpf.repaint();
         campoNascimento.setText(Formato.data(cliente.getDataNascimento()));
         campoTelefone.setText(Formato.telefone(cliente.getTelefone()));
         campoSenha.setText("");
@@ -83,6 +92,8 @@ public class PainelClientes extends PainelCadastro<Cliente> {
         campoNome.setText("");
         campoEmail.setText("");
         campoCpf.setText("");
+        campoCpf.putClientProperty(Estilo.DICA, "000.000.000-00"); // cliente novo: o CPF é obrigatório
+        campoCpf.repaint();
         campoNascimento.setText("");
         campoTelefone.setText("");
         campoSenha.setText("");
