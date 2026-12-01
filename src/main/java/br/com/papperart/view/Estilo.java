@@ -1,5 +1,10 @@
 package br.com.papperart.view;
 
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.FlatLaf;
+import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.icons.FlatSearchIcon;
+
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -22,9 +27,15 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Graphics2D;
 import java.awt.Image;
+import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.image.BaseMultiResolutionImage;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.net.URL;
+import java.util.Map;
 
 /**
  * As cores, as fontes e os componentes prontos das telas, seguindo a paleta da Paper Art
@@ -51,28 +62,72 @@ public final class Estilo {
         // Classe utilitária: só tem métodos estáticos
     }
 
-    /** Configura o visual padrão do Swing antes de abrir a primeira tela. */
+    /**
+     * Configura o visual antes de abrir a primeira tela (D33).
+     * <p>
+     * O FlatLaf troca a aparência padrão do Swing (o "Metal", de 1998) por uma moderna e
+     * flat. Depois, cada {@code UIManager.put} ajusta um detalhe pra paleta da Paper Art.
+     */
     public static void aplicar() {
-        try {
-            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
-        } catch (Exception e) {
-            // Se não der, segue com o visual que já estiver configurado
-        }
-        Font normal = fonte(Font.PLAIN, 14);
-        for (Object chave : UIManager.getDefaults().keySet().toArray()) {
-            if (chave.toString().endsWith(".font")) {
-                UIManager.put(chave, normal);
-            }
-        }
-        UIManager.put("Panel.background", BRANCO);
-        UIManager.put("OptionPane.background", BRANCO);
-        UIManager.put("OptionPane.messageFont", normal);
-        UIManager.put("OptionPane.buttonFont", fonte(Font.BOLD, 13));
-        UIManager.put("ComboBox.background", BRANCO);
+        // As "variáveis" do tema: o fundo branco e o rosa da paleta como cor de destaque
+        FlatLaf.setGlobalExtraDefaults(Map.of(
+                "@background", "#FFFFFF",
+                "@accentColor", "#FF2E94"));
+        FlatLightLaf.setup();
+        UIManager.put("defaultFont", fonte(Font.PLAIN, 14));
+
+        // Formato de pílula nos botões, campos e caixas de opções, como na loja virtual
+        UIManager.put("Button.arc", 999);
+        UIManager.put("Component.arc", 999);
+        UIManager.put("TextComponent.arc", 999);
+        UIManager.put("TextField.margin", new Insets(2, 14, 2, 14));
+        UIManager.put("PasswordField.margin", new Insets(2, 14, 2, 14));
+        UIManager.put("PasswordField.showRevealButton", true); // o "olhinho" pra ver a senha
+
+        // Bordas rosa; o campo em foco ganha um contorno rosa clarinho em volta
+        UIManager.put("Component.borderColor", ROSA_FORTE);
+        UIManager.put("Component.focusedBorderColor", ROSA_FORTE);
+        UIManager.put("Component.focusColor", ROSA_SUAVE);
+        UIManager.put("Component.focusWidth", 2);
+        UIManager.put("Component.innerFocusWidth", 0);
+
+        // Os botões das janelas de aviso: o principal azul (como o "Salvar"), os outros com borda rosa
+        UIManager.put("Button.foreground", ROSA_FORTE);
+        UIManager.put("Button.borderColor", ROSA_FORTE);
+        UIManager.put("Button.default.background", AZUL);
+        UIManager.put("Button.default.foreground", BRANCO);
+        UIManager.put("Button.default.hoverBackground", AZUL_CLARO);
+        UIManager.put("Button.default.borderColor", AZUL);
+        // Com o foco, o FlatLaf pintava o botão principal de rosa clarinho, e o texto branco
+        // sumia (o "OK" invisível do reteste). Agora ele continua azul, com o contorno azul
+        UIManager.put("Button.default.focusedBackground", AZUL);
+        UIManager.put("Button.default.focusedBorderColor", AZUL);
+        UIManager.put("Button.default.focusColor", new Color(0xCFE7EE));
+
+        // Caixa de opções: sem o quadrado do botão, só a setinha rosa
+        UIManager.put("ComboBox.buttonStyle", "none");
+        UIManager.put("ComboBox.buttonArrowColor", ROSA_FORTE);
+        UIManager.put("ComboBox.padding", new Insets(2, 12, 2, 8));
         UIManager.put("ComboBox.selectionBackground", ROSA_SUAVE);
         UIManager.put("ComboBox.selectionForeground", PRETO);
+        UIManager.put("List.selectionBackground", ROSA_SUAVE);
+        UIManager.put("List.selectionForeground", PRETO);
+
+        // A lupa e o X da busca em rosa
+        UIManager.put("SearchField.searchIconColor", ROSA_FORTE);
+        UIManager.put("SearchField.clearIconColor", ROSA);
+
+        // Barra de rolagem fina, em rosa (na vitrine da loja ela nem aparece: D36)
+        UIManager.put("ScrollBar.width", 10);
         UIManager.put("ScrollBar.thumb", ROSA);
-        UIManager.put("ToolTip.background", BRANCO);
+        UIManager.put("ScrollBar.hoverThumbColor", ROSA_FORTE);
+        UIManager.put("ScrollBar.pressedThumbColor", ROSA_FORTE);
+        UIManager.put("ScrollBar.track", BRANCO);
+        UIManager.put("ScrollPane.smoothScrolling", true);
+
+        // Tabelas: só as linhas horizontais, em rosa clarinho
+        UIManager.put("Table.showHorizontalLines", true);
+        UIManager.put("Table.intercellSpacing", new Dimension(0, 1));
     }
 
     public static Font fonte(int estilo, float tamanho) {
@@ -108,94 +163,53 @@ public final class Estilo {
     }
 
     // ---------- Campos ----------
+    // O desenho (borda em pílula, foco, dica) é do FlatLaf, configurado no aplicar()
 
+    /**
+     * Chave da dica que aparece dentro do campo vazio: {@code campo.putClientProperty(Estilo.DICA, "texto")}.
+     * É a propriedade de "placeholder" do FlatLaf: ele mesmo escreve a dica em cinza.
+     */
+    public static final String DICA = FlatClientProperties.PLACEHOLDER_TEXT;
+
+    /** Campo de texto. Também aceita dica, ex: "000.000.000-00" no CPF vazio. */
     public static JTextField campo() {
         JTextField campo = new JTextField();
-        prepararCampo(campo);
-        return campo;
-    }
-
-    /** Chave da dica que aparece dentro do campo vazio: {@code campo.putClientProperty(Estilo.DICA, "texto")}. */
-    public static final String DICA = "paperart.dica";
-
-    /** Campo de busca com uma dica escrita dentro enquanto está vazio, como na loja virtual. */
-    public static JTextField campoBusca(String dica) {
-        JTextField campo = new JTextField() {
-            @Override
-            protected void paintComponent(java.awt.Graphics g) {
-                super.paintComponent(g);
-                pintarDica(this, g);
-            }
-        };
-        campo.putClientProperty(DICA, dica);
-        prepararCampo(campo);
-        return campo;
-    }
-
-    /** Campo de senha. Também aceita dica (ex: "mantém a atual", ao editar um cadastro). */
-    public static JPasswordField campoSenha() {
-        JPasswordField campo = new JPasswordField() {
-            @Override
-            protected void paintComponent(java.awt.Graphics g) {
-                super.paintComponent(g);
-                pintarDica(this, g);
-            }
-        };
-        prepararCampo(campo);
-        return campo;
-    }
-
-    /** Escreve a dica em cinza dentro do campo, só enquanto ele está vazio. */
-    private static void pintarDica(JTextField campo, java.awt.Graphics g) {
-        Object dica = campo.getClientProperty(DICA);
-        if (dica == null || campo.getDocument().getLength() > 0) {
-            return;
-        }
-        java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
-        g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
-                java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g2.setColor(CINZA_TEXTO);
-        g2.setFont(campo.getFont().deriveFont(Font.PLAIN));
-        java.awt.Insets margem = campo.getInsets();
-        java.awt.FontMetrics medidas = g2.getFontMetrics();
-        int y = (campo.getHeight() + medidas.getAscent() - medidas.getDescent()) / 2;
-        g2.drawString(dica.toString(), margem.left, y);
-        g2.dispose();
-    }
-
-    private static void prepararCampo(JTextField campo) {
         campo.setFont(fonte(Font.PLAIN, 14));
-        campo.setBorder(new BordaArredondada(ROSA_FORTE, 30));
-        campo.setBackground(BRANCO);
-        campo.setOpaque(false);
-        campo.setCaretColor(ROSA_FORTE);
-        campo.setSelectionColor(ROSA_SUAVE);
-        campo.setSelectedTextColor(PRETO);
+        return campo;
     }
 
-    /** Caixa de opções com a mesma borda arredondada dos campos e uma setinha rosa. */
+    /** Campo de busca: a dica dentro, a lupa rosa no fim e um X pra limpar, como na loja virtual. */
+    public static JTextField campoBusca(String dica) {
+        JTextField campo = campo();
+        campo.putClientProperty(DICA, dica);
+        campo.putClientProperty(FlatClientProperties.TEXT_FIELD_TRAILING_ICON, new FlatSearchIcon());
+        campo.putClientProperty(FlatClientProperties.TEXT_FIELD_SHOW_CLEAR_BUTTON, true);
+        return campo;
+    }
+
+    /** Campo de senha, com o "olhinho" pra ver o que digitou. Também aceita dica (ex: "mantém a atual"). */
+    public static JPasswordField campoSenha() {
+        JPasswordField campo = new JPasswordField();
+        campo.setFont(fonte(Font.PLAIN, 14));
+        return campo;
+    }
+
+    /** Caixa de opções, no mesmo formato de pílula dos campos, com a setinha rosa. */
     public static <T> JComboBox<T> combo(T[] opcoes) {
         JComboBox<T> combo = new JComboBox<>(opcoes);
-        combo.setUI(new javax.swing.plaf.basic.BasicComboBoxUI() {
-            @Override
-            protected JButton createArrowButton() {
-                JButton seta = new javax.swing.plaf.basic.BasicArrowButton(
-                        SwingConstants.SOUTH, BRANCO, BRANCO, ROSA_FORTE, BRANCO);
-                seta.setBorder(BorderFactory.createEmptyBorder());
-                return seta;
-            }
-        });
         combo.setFont(fonte(Font.PLAIN, 14));
-        combo.setBackground(BRANCO);
-        combo.setBorder(new BordaArredondada(ROSA_FORTE, 30));
         return combo;
     }
 
     /** Um campo com o rótulo em cima. */
     public static JPanel campoComRotulo(String rotulo, JComponent campo) {
+        return campoComRotulo(rotulo(rotulo), campo);
+    }
+
+    /** Um campo com o rótulo em cima, quando o texto do rótulo muda depois (ex: "Valor recebido"). */
+    public static JPanel campoComRotulo(JLabel texto, JComponent campo) {
         JPanel painel = new JPanel(new BorderLayout(0, 4));
         painel.setOpaque(false);
-        JLabel texto = rotulo(rotulo);
         texto.setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 0));
         painel.add(texto, BorderLayout.NORTH);
         campo.setPreferredSize(new Dimension(0, 36));
@@ -233,8 +247,26 @@ public final class Estilo {
         }
         ImageIcon original = new ImageIcon(arquivo);
         int largura = original.getIconWidth() * altura / original.getIconHeight();
-        Image imagem = original.getImage().getScaledInstance(largura, altura, Image.SCALE_SMOOTH);
-        return new JLabel(new ImageIcon(imagem));
+        // Uma versão pra cada zoom do Windows (100%, 125%, 150% e 200%): o Java desenha a
+        // que tem o tamanho dos pixels reais da tela, e o logo não fica esticado (borrado)
+        double[] zooms = {1, 1.25, 1.5, 2};
+        Image[] versoes = new Image[zooms.length];
+        for (int i = 0; i < zooms.length; i++) {
+            versoes[i] = redimensionar(original.getImage(),
+                    (int) Math.round(largura * zooms[i]), (int) Math.round(altura * zooms[i]));
+        }
+        return new JLabel(new ImageIcon(new BaseMultiResolutionImage(versoes)));
+    }
+
+    /** Redimensiona com qualidade alta (bicúbica), mantendo o fundo transparente. */
+    private static BufferedImage redimensionar(Image origem, int largura, int altura) {
+        BufferedImage destino = new BufferedImage(largura, altura, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = destino.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.drawImage(origem, 0, 0, largura, altura, null);
+        g.dispose();
+        return destino;
     }
 
     /** A imagem do logo, pro ícone da janela. */

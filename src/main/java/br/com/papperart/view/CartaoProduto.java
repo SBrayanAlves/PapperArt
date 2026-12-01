@@ -11,7 +11,6 @@ import javax.swing.SwingConstants;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
@@ -19,8 +18,8 @@ import java.awt.RenderingHints;
 import java.util.function.Consumer;
 
 /**
- * Um produto na vitrine: a "foto" (as iniciais do produto, enquanto não tem foto de verdade),
- * o nome, o preço, o estoque e o botão Comprar. Igual aos cards da loja virtual.
+ * Um produto na vitrine: a "foto" (a ilustração da categoria, enquanto não tem foto de
+ * verdade), o nome, o preço, o estoque e o botão Comprar. Igual aos cards da loja virtual.
  */
 public class CartaoProduto extends JPanel {
 
@@ -77,13 +76,15 @@ public class CartaoProduto extends JPanel {
         return estoque <= ESTOQUE_BAIXO ? "Últimas " + estoque + " unidades!" : estoque + " em estoque";
     }
 
-    /** O lugar da foto: um quadro rosa clarinho com as iniciais do produto. */
+    /** O lugar da foto: um quadro rosa clarinho com a ilustração da categoria (D35). */
     private static class Foto extends JComponent {
 
-        private final String iniciais;
+        private static final int TAMANHO_DO_DESENHO = 96;
+
+        private final IconeCategoria desenho;
 
         Foto(Produto produto) {
-            this.iniciais = iniciaisDe(produto.getNome());
+            this.desenho = new IconeCategoria(produto.getCategoria(), TAMANHO_DO_DESENHO);
             setPreferredSize(new Dimension(0, 130));
         }
 
@@ -91,31 +92,13 @@ public class CartaoProduto extends JPanel {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             int margem = 10;
             g2.setColor(Estilo.ROSA_SUAVE);
             g2.fillRoundRect(margem, 4, getWidth() - 2 * margem, getHeight() - 8, 22, 22);
-            g2.setColor(Estilo.ROSA);
-            g2.setFont(Estilo.fonte(Font.BOLD, 40));
-            FontMetrics medidas = g2.getFontMetrics();
-            int x = (getWidth() - medidas.stringWidth(iniciais)) / 2;
-            int y = (getHeight() + medidas.getAscent() - medidas.getDescent()) / 2;
-            g2.drawString(iniciais, x, y);
+            int x = (getWidth() - desenho.getIconWidth()) / 2;
+            int y = (getHeight() - desenho.getIconHeight()) / 2;
+            desenho.paintIcon(this, g2, x, y);
             g2.dispose();
-        }
-
-        /** "Caderno universitário 10 matérias" vira "CU". */
-        private static String iniciaisDe(String nome) {
-            StringBuilder letras = new StringBuilder();
-            for (String palavra : nome.trim().split("\\s+")) {
-                if (!palavra.isEmpty() && Character.isLetter(palavra.charAt(0)) && palavra.length() > 2) {
-                    letras.append(Character.toUpperCase(palavra.charAt(0)));
-                }
-                if (letras.length() == 2) {
-                    break;
-                }
-            }
-            return letras.length() == 0 ? "PA" : letras.toString();
         }
     }
 }

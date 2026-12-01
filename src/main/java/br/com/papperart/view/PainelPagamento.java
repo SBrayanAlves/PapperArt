@@ -11,35 +11,42 @@ import br.com.papperart.model.PagamentoPix;
 import br.com.papperart.model.Pedido;
 import br.com.papperart.model.TipoCartao;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JDialog;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
 import java.math.BigDecimal;
+import java.util.function.Consumer;
 
 /**
- * O pagamento do carrinho. Aceita mais de um pagamento (ex: parte no Pix, parte no cartão),
- * e cada um pode ser incluído, alterado ou removido (E3).
+ * O pagamento do carrinho, na gaveta larga da loja (D43). Aceita mais de um pagamento
+ * (ex: parte no Pix, parte no cartão), e cada um pode ser incluído, alterado ou removido (E3).
+ * <p>
+ * <b>No dinheiro, o valor é quanto o cliente entrega</b>, e o troco é calculado sozinho:
+ * a compra é de R$ 100 e ele dá uma nota de R$ 200 → paga R$ 100, troco de R$ 100.
  * <p>
  * Ao confirmar: o {@code pedido.finalizar()} confere as regras (RN07) e o
  * {@code PedidoDAO.salvarFinalizacao()} grava tudo numa transação (E5).
  */
-public class DialogoPagamento extends JDialog {
+public class PainelPagamento extends JPanel {
 
     private static final String PIX = "Pix";
     private static final String CREDITO = "Cartão de crédito";
@@ -48,74 +55,100 @@ public class DialogoPagamento extends JDialog {
 
     private final Pedido pedido;
     private final PedidoDAO dao;
+    private final Runnable aoVoltar;            // "Voltar pro carrinho"
+    private final Consumer<Boolean> aoTerminar; // depois de confirmar: true = a compra foi gravada
 
     private final JComboBox<String> campoForma = Estilo.combo(new String[] {PIX, CREDITO, DEBITO, DINHEIRO});
+    private final JLabel rotuloValor = Estilo.rotulo("Valor (R$)");
     private final JTextField campoValor = Estilo.campo();
     private final JComboBox<Integer> campoParcelas = Estilo.combo(new Integer[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
-    private final JTextField campoRecebido = Estilo.campo();
+    private final JLabel infoTroco = new JLabel(" ");
     private final DefaultListModel<Pagamento> pagamentos = new DefaultListModel<>();
     private final JList<Pagamento> listaPagamentos = new JList<>(pagamentos);
     private final JLabel resumo = new JLabel();
     private final JButton botaoIncluir = Estilo.botaoPrincipal("Incluir pagamento");
+    private final JButton botaoCancelar = Estilo.botaoContorno("Cancelar alteração");
 
     private Pagamento emEdicao; // o pagamento selecionado na lista, pra alterar
     private boolean finalizado;
 
-    public DialogoPagamento(JFrame dono, Pedido pedido, PedidoDAO dao) {
-        super(dono, "Paper Art · Pagamento", true); // modal: a loja espera o pagamento terminar
+    public PainelPagamento(Pedido pedido, PedidoDAO dao, Runnable aoVoltar, Consumer<Boolean> aoTerminar) {
+        super(new BorderLayout(24, 16));
         this.pedido = pedido;
         this.dao = dao;
-        getContentPane().setBackground(Estilo.BRANCO);
-        setLayout(new BorderLayout(24, 16));
-        getRootPane().setBorder(BorderFactory.createEmptyBorder(16, 28, 20, 28));
+        this.aoVoltar = aoVoltar;
+        this.aoTerminar = aoTerminar;
+        setBackground(Estilo.BRANCO);
+        setBorder(BorderFactory.createEmptyBorder(16, 24, 20, 24));
 
-        add(montarTopo(), BorderLayout.NORTH);
+        add(montarResumo(), BorderLayout.NORTH);
         add(montarFormulario(), BorderLayout.WEST);
         add(montarLista(), BorderLayout.CENTER);
         add(montarRodape(), BorderLayout.SOUTH);
 
         campoForma.addActionListener(e -> ajustarCampos());
+        Mascara.dinheiro(campoValor);
+        campoValor.getDocument().addDocumentListener(new DocumentListener() { // o troco muda enquanto digita
+            @Override public void insertUpdate(DocumentEvent e) { mostrarTroco(); }
+            @Override public void removeUpdate(DocumentEvent e) { mostrarTroco(); }
+            @Override public void changedUpdate(DocumentEvent e) { mostrarTroco(); }
+        });
+
+        // O Esc cancela a alteração. Sem alteração em andamento, ele fica pra gaveta (que fecha)
+        getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke("ESCAPE"), "cancelarAlteracao");
+        getActionMap().put("cancelarAlteracao", new AbstractAction() {
+            @Override
+            public boolean isEnabled() {
+                return emEdicao != null;
+            }
+
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                limparFormulario();
+            }
+        });
+
         atualizar();
         limparFormulario();
-
-        setSize(820, 540);
-        setLocationRelativeTo(dono);
     }
 
-    /** Se a compra foi finalizada (e gravada) quando a janela fechou. */
+    /** Se a compra foi finalizada (e gravada). */
     public boolean isFinalizado() {
         return finalizado;
     }
 
     // ---------- Montagem ----------
 
-    private JComponent montarTopo() {
-        JPanel topo = new JPanel(new BorderLayout(0, 10));
-        topo.setOpaque(false);
-        topo.add(Estilo.titulo("Pagamento"), BorderLayout.NORTH);
+    private JComponent montarResumo() {
         resumo.setFont(Estilo.fonte(Font.BOLD, 15));
         resumo.setHorizontalAlignment(JLabel.CENTER);
         resumo.setOpaque(true);
         resumo.setBackground(Estilo.ROSA_SUAVE);
         resumo.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        topo.add(resumo, BorderLayout.CENTER);
-        return topo;
+        return resumo;
     }
 
     private JComponent montarFormulario() {
-        JPanel formulario = new JPanel(new GridLayout(0, 1, 0, 10));
-        formulario.setOpaque(false);
-        formulario.setPreferredSize(new Dimension(300, 0));
-        formulario.add(Estilo.campoComRotulo("Forma de pagamento", campoForma));
-        formulario.add(Estilo.campoComRotulo("Valor (R$)", campoValor));
-        formulario.add(Estilo.campoComRotulo("Parcelas (só no crédito)", campoParcelas));
-        formulario.add(Estilo.campoComRotulo("Troco pra quanto? (só no dinheiro)", campoRecebido));
+        // Os campos em cima, na altura normal (a gaveta é alta), e o botão lá embaixo
+        JPanel campos = new JPanel(new GridLayout(0, 1, 0, 12));
+        campos.setOpaque(false);
+        campos.add(Estilo.campoComRotulo("Forma de pagamento", campoForma));
+        campos.add(Estilo.campoComRotulo(rotuloValor, campoValor));
+        campos.add(Estilo.campoComRotulo("Parcelas (só no crédito)", campoParcelas));
+
+        infoTroco.setFont(Estilo.fonte(Font.BOLD, 15));
+        infoTroco.setForeground(Estilo.AZUL);
+        infoTroco.setVerticalAlignment(JLabel.TOP);
+        infoTroco.setBorder(BorderFactory.createEmptyBorder(4, 6, 0, 0));
+        campos.add(infoTroco);
+
         botaoIncluir.addActionListener(e -> incluir());
         botaoIncluir.setPreferredSize(new Dimension(0, 42));
-        JPanel celula = new JPanel(new BorderLayout()); // o botão na altura normal, embaixo da célula
-        celula.setOpaque(false);
-        celula.add(botaoIncluir, BorderLayout.SOUTH);
-        formulario.add(celula);
+        JPanel formulario = new JPanel(new BorderLayout());
+        formulario.setOpaque(false);
+        formulario.setPreferredSize(new Dimension(300, 0));
+        formulario.add(campos, BorderLayout.NORTH);
+        formulario.add(botaoIncluir, BorderLayout.SOUTH);
         return formulario;
     }
 
@@ -149,10 +182,12 @@ public class DialogoPagamento extends JDialog {
         });
         painel.add(Estilo.rolagem(listaPagamentos), BorderLayout.CENTER);
 
+        botaoCancelar.addActionListener(e -> limparFormulario());
         JButton remover = Estilo.botaoRosa("Remover pagamento");
         remover.addActionListener(e -> remover());
-        JPanel botoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        JPanel botoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         botoes.setOpaque(false);
+        botoes.add(botaoCancelar);
         botoes.add(remover);
         painel.add(botoes, BorderLayout.SOUTH);
         return painel;
@@ -160,7 +195,7 @@ public class DialogoPagamento extends JDialog {
 
     private JComponent montarRodape() {
         JButton voltar = Estilo.botaoContorno("Voltar pro carrinho");
-        voltar.addActionListener(e -> dispose());
+        voltar.addActionListener(e -> aoVoltar.run());
         JButton confirmar = Estilo.botaoPrincipal("Confirmar compra");
         confirmar.addActionListener(e -> confirmar());
         JPanel rodape = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
@@ -223,25 +258,34 @@ public class DialogoPagamento extends JDialog {
         } catch (BancoDeDadosException e) {
             Estilo.erro(this, e.getMessage());
         }
-        dispose(); // a loja recarrega o carrinho do banco, dando certo ou não
+        aoTerminar.accept(finalizado); // a loja recarrega o carrinho do banco, dando certo ou não
     }
 
     // ---------- Auxiliares ----------
 
+    /** Quanto ainda dá pra pagar: o que falta, mais o valor do pagamento que está sendo alterado. */
+    private BigDecimal disponivel() {
+        return pedido.calcularFaltaPagar().add(emEdicao == null ? BigDecimal.ZERO : emEdicao.getValor());
+    }
+
     /** Cria o pagamento do tipo escolhido. O construtor de cada classe valida o valor. */
     private Pagamento montarPagamento() {
         BigDecimal valor = Formato.lerDinheiro(campoValor.getText(), "o valor");
-        BigDecimal disponivel = pedido.calcularFaltaPagar()
-                .add(emEdicao == null ? BigDecimal.ZERO : emEdicao.getValor());
+        BigDecimal disponivel = disponivel();
+        String forma = (String) campoForma.getSelectedItem();
+        if (DINHEIRO.equals(forma)) {
+            // O valor é o que o cliente entrega: ele paga só o que falta, e o resto é troco (RN09)
+            if (disponivel.signum() == 0) {
+                throw new IllegalArgumentException("Não falta nada pra pagar.");
+            }
+            return new PagamentoDinheiro(valor.min(disponivel), valor);
+        }
         if (valor.compareTo(disponivel) > 0) {
             throw new IllegalArgumentException("O valor passa do que falta pagar (" + Formato.moeda(disponivel) + ").");
         }
-        String forma = (String) campoForma.getSelectedItem();
         return switch (forma) {
             case CREDITO -> new PagamentoCartao(valor, TipoCartao.CREDITO, (Integer) campoParcelas.getSelectedItem());
             case DEBITO -> new PagamentoCartao(valor, TipoCartao.DEBITO, 1);
-            case DINHEIRO -> new PagamentoDinheiro(valor, campoRecebido.getText().isBlank()
-                    ? valor : Formato.lerDinheiro(campoRecebido.getText(), "o troco pra quanto"));
             default -> new PagamentoPix(valor);
         };
     }
@@ -249,39 +293,58 @@ public class DialogoPagamento extends JDialog {
     /** Coloca o pagamento selecionado no formulário, pra alterar. */
     private void editar(Pagamento pagamento) {
         emEdicao = pagamento;
-        campoValor.setText(Formato.numero(pagamento.getValor()));
-        campoRecebido.setText("");
         campoParcelas.setSelectedItem(1);
         if (pagamento instanceof PagamentoCartao cartao) {
             campoForma.setSelectedItem(cartao.getTipo() == TipoCartao.CREDITO ? CREDITO : DEBITO);
             campoParcelas.setSelectedItem(cartao.getParcelas());
+            campoValor.setText(Formato.numero(pagamento.getValor()));
         } else if (pagamento instanceof PagamentoDinheiro dinheiro) {
             campoForma.setSelectedItem(DINHEIRO);
-            campoRecebido.setText(Formato.numero(dinheiro.getValorRecebido()));
+            campoValor.setText(Formato.numero(dinheiro.getValorRecebido())); // o que o cliente entregou
         } else {
             campoForma.setSelectedItem(PIX);
+            campoValor.setText(Formato.numero(pagamento.getValor()));
         }
         botaoIncluir.setText("Alterar pagamento");
+        botaoCancelar.setVisible(true);
+        mostrarTroco();
     }
 
+    /** Volta o formulário pra "incluir um pagamento novo" (também cancela uma alteração). */
     private void limparFormulario() {
         emEdicao = null;
         listaPagamentos.clearSelection();
         campoForma.setSelectedItem(PIX);
         campoValor.setText(Formato.numero(pedido.calcularFaltaPagar())); // já sugere o que falta
-        campoRecebido.setText("");
         campoParcelas.setSelectedItem(1);
         botaoIncluir.setText("Incluir pagamento");
+        botaoCancelar.setVisible(false);
         ajustarCampos();
     }
 
-    /** Parcelas só no crédito; troco só no dinheiro. */
+    /** Parcelas só no crédito. No dinheiro, o valor vira "o que o cliente entrega", e aparece o troco. */
     private void ajustarCampos() {
         String forma = (String) campoForma.getSelectedItem();
         campoParcelas.setEnabled(CREDITO.equals(forma));
-        campoRecebido.setEnabled(DINHEIRO.equals(forma));
         if (!CREDITO.equals(forma)) {
             campoParcelas.setSelectedItem(1);
+        }
+        rotuloValor.setText(DINHEIRO.equals(forma) ? "Valor recebido (R$)" : "Valor (R$)");
+        mostrarTroco();
+    }
+
+    /** No dinheiro, mostra o troco enquanto a pessoa digita. */
+    private void mostrarTroco() {
+        if (!DINHEIRO.equals(campoForma.getSelectedItem())) {
+            infoTroco.setText(" ");
+            return;
+        }
+        try {
+            BigDecimal recebido = Formato.lerDinheiro(campoValor.getText(), "o valor");
+            BigDecimal troco = recebido.subtract(recebido.min(disponivel()));
+            infoTroco.setText(troco.signum() > 0 ? "Troco: " + Formato.moeda(troco) : "Sem troco");
+        } catch (IllegalArgumentException e) {
+            infoTroco.setText(" "); // o campo ainda está vazio ou incompleto
         }
     }
 

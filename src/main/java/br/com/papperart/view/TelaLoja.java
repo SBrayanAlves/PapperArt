@@ -16,19 +16,15 @@ import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
-import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -46,7 +42,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A área de compras do cliente: a vitrine (banners + produtos) e o carrinho.
+ * A área de compras do cliente: a vitrine (banners + produtos) e o carrinho, que abre numa
+ * gaveta lateral pelo ícone do cabeçalho ({@link PainelComGaveta}).
  * <p>
  * O carrinho é o pedido ABERTO do cliente (RN03). Ele é salvo no banco a cada mudança (D27):
  * se o cliente fechar o sistema e voltar outro dia, o carrinho continua lá.
@@ -54,6 +51,8 @@ import java.util.Map;
 public class TelaLoja extends JFrame {
 
     private static final int LARGURA_CARTAO = 230;
+    private static final int LARGURA_GAVETA = 400;     // carrinho, meus pedidos, compra finalizada
+    private static final int LARGURA_PAGAMENTO = 800;  // o pagamento tem mais coisa: gaveta larga
 
     private final Cliente cliente;
     private final ProdutoDAO produtoDAO = new ProdutoDAO();
@@ -69,21 +68,25 @@ public class TelaLoja extends JFrame {
     private final JPanel cartoes = new JPanel(grade);
     private final JLabel tituloVitrine = new JLabel("", SwingConstants.CENTER);
     private final JPanel painelCarrinho = new JPanel(new BorderLayout());
+    private final BotaoCarrinho botaoCarrinho = new BotaoCarrinho();
+    private final PainelComGaveta gaveta;
 
     public TelaLoja(Cliente cliente) {
         super("Paper Art · Loja");
         this.cliente = cliente;
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setIconImage(Estilo.icone());
-        getContentPane().setBackground(Estilo.BRANCO);
-        setLayout(new BorderLayout());
 
-        add(montarTopo(), BorderLayout.NORTH);
-        add(montarVitrine(), BorderLayout.CENTER);
+        JPanel tela = new JPanel(new BorderLayout());
+        tela.setBackground(Estilo.BRANCO);
+        tela.add(montarTopo(), BorderLayout.NORTH);
+        tela.add(montarVitrine(), BorderLayout.CENTER);
+
+        // O carrinho, os "Meus pedidos" e o pagamento abrem numa gaveta por cima da vitrine (D43)
         painelCarrinho.setBackground(Estilo.BRANCO);
-        painelCarrinho.setPreferredSize(new Dimension(350, 0));
-        painelCarrinho.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, Estilo.ROSA_SUAVE));
-        add(painelCarrinho, BorderLayout.EAST);
+        gaveta = new PainelComGaveta(tela);
+        botaoCarrinho.addActionListener(e -> abrirCarrinho());
+        setContentPane(gaveta);
 
         escolherCategoria(null);
         carregarProdutos();
@@ -132,6 +135,7 @@ public class TelaLoja extends JFrame {
         direita.add(ola);
         direita.add(meusPedidos);
         direita.add(sair);
+        direita.add(botaoCarrinho);
         cabecalho.add(direita, BorderLayout.EAST);
         topo.add(cabecalho, BorderLayout.CENTER);
 
@@ -193,8 +197,13 @@ public class TelaLoja extends JFrame {
             }
         });
 
+        // D42: a barra fina rosa, que engrossa com o mouse em cima (BarraFina).
+        // ALWAYS: ela existe sempre, com a mesma largura, então a largura da vitrine nunca
+        // muda e as abas não tremem (com AS_NEEDED, a barra aparecia e sumia sem parar)
         JScrollPane rolagem = new JScrollPane(vitrine,
-                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+                JScrollPane.VERTICAL_SCROLLBAR_ALWAYS, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        rolagem.getVerticalScrollBar().setUI(new BarraFina());
+        rolagem.setBackground(Estilo.BRANCO);
         rolagem.setBorder(BorderFactory.createEmptyBorder());
         rolagem.getVerticalScrollBar().setUnitIncrement(24);
         rolagem.getViewport().setBackground(Estilo.BRANCO);
@@ -319,30 +328,70 @@ public class TelaLoja extends JFrame {
         mostrarCarrinho();
     }
 
-    /** Abre o pagamento. Depois, recarrega tudo do banco (deu certo ou não). */
+    /** Abre o pagamento na gaveta larga (D43), no lugar do carrinho. */
     void finalizar() {
         if (carrinho == null || carrinho.getItens().isEmpty()) {
             Estilo.aviso(this, "O carrinho está vazio!");
             return;
         }
         int numero = carrinho.getId();
-        DialogoPagamento pagamento = new DialogoPagamento(this, carrinho, pedidoDAO);
-        pagamento.setVisible(true); // espera a janela de pagamento fechar
-        if (pagamento.isFinalizado()) {
-            JOptionPane.showMessageDialog(this, "Compra finalizada! O seu pedido é o nº " + numero
-                    + ".\nÉ só retirar na loja.", "Obrigada!", JOptionPane.INFORMATION_MESSAGE);
-        }
-        carregarProdutos(); // o estoque mudou
-        carregarCarrinho();
+        PainelPagamento pagamento = new PainelPagamento(carrinho, pedidoDAO,
+                this::abrirCarrinho, deuCerto -> depoisDoPagamento(numero, deuCerto));
+        gaveta.abrir("PAGAMENTO", pagamento, LARGURA_PAGAMENTO);
     }
 
+    /** Depois de confirmar: recarrega tudo do banco (deu certo ou não) e mostra o resultado. */
+    private void depoisDoPagamento(int numero, boolean deuCerto) {
+        carregarProdutos(); // o estoque mudou
+        carregarCarrinho();
+        if (deuCerto) {
+            gaveta.abrir("COMPRA FINALIZADA", compraFinalizada(numero), LARGURA_GAVETA);
+        } else {
+            abrirCarrinho(); // não gravou nada: volta pro carrinho, como ele está no banco
+        }
+    }
+
+    /** O "obrigada" no lugar da janelinha de aviso: o número do pedido e o que fazer agora. */
+    private JComponent compraFinalizada(int numero) {
+        JPanel painel = new JPanel(new GridLayout(0, 1, 0, 10));
+        painel.setBackground(Estilo.BRANCO);
+        painel.setBorder(BorderFactory.createEmptyBorder(40, 30, 30, 30));
+        JLabel obrigada = new JLabel("Obrigada!", SwingConstants.CENTER);
+        obrigada.setFont(Estilo.fonte(Font.BOLD, 30));
+        obrigada.setForeground(Estilo.ROSA_FORTE);
+        JLabel pedido = new JLabel("O seu pedido é o nº " + numero + ".", SwingConstants.CENTER);
+        pedido.setFont(Estilo.fonte(Font.BOLD, 17));
+        JLabel retirar = new JLabel("É só retirar na loja.", SwingConstants.CENTER);
+        retirar.setFont(Estilo.fonte(Font.PLAIN, 15));
+        retirar.setForeground(Estilo.CINZA_TEXTO);
+        JButton continuar = Estilo.botaoPrincipal("Continuar comprando");
+        continuar.addActionListener(e -> gaveta.fechar());
+        JButton verPedidos = Estilo.botaoContorno("Ver meus pedidos");
+        verPedidos.addActionListener(e -> mostrarMeusPedidos());
+        painel.add(obrigada);
+        painel.add(pedido);
+        painel.add(retirar);
+        painel.add(new JLabel());
+        painel.add(continuar);
+        painel.add(verPedidos);
+
+        JPanel topo = new JPanel(new BorderLayout()); // tudo em cima, sem esticar até o fim da gaveta
+        topo.setBackground(Estilo.BRANCO);
+        topo.add(painel, BorderLayout.NORTH);
+        return topo;
+    }
+
+    /** Abre (ou volta pra) a gaveta do carrinho. */
+    private void abrirCarrinho() {
+        gaveta.abrir("MEU CARRINHO", painelCarrinho, LARGURA_GAVETA);
+    }
+
+    /** Monta o conteúdo da gaveta do carrinho e atualiza a bolinha do ícone do cabeçalho. */
     private void mostrarCarrinho() {
         painelCarrinho.removeAll();
-
-        JLabel titulo = new JLabel("MEU CARRINHO");
-        titulo.setFont(Estilo.fonte(Font.BOLD, 18));
-        titulo.setBorder(BorderFactory.createEmptyBorder(18, 22, 12, 22));
-        painelCarrinho.add(titulo, BorderLayout.NORTH);
+        int unidades = (carrinho == null) ? 0
+                : carrinho.getItens().stream().mapToInt(ItemPedido::getQuantidade).sum();
+        botaoCarrinho.setQuantidade(unidades);
 
         if (carrinho == null || carrinho.getItens().isEmpty()) {
             JLabel vazio = new JLabel("O carrinho está vazio!", SwingConstants.CENTER);
@@ -369,11 +418,17 @@ public class TelaLoja extends JFrame {
     }
 
     private JComponent linhaDoItem(ItemPedido item) {
-        JPanel linha = new JPanel(new BorderLayout(0, 6));
+        JPanel linha = new JPanel(new BorderLayout(12, 0));
         linha.setBackground(Estilo.BRANCO);
         linha.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 1, 0, Estilo.ROSA_SUAVE),
-                BorderFactory.createEmptyBorder(10, 22, 10, 18)));
+                BorderFactory.createEmptyBorder(12, 18, 12, 14)));
+        JLabel desenho = new JLabel(new IconeCategoria(item.getProduto().getCategoria(), 48));
+        desenho.setVerticalAlignment(SwingConstants.TOP);
+        linha.add(desenho, BorderLayout.WEST);
+        JPanel dados = new JPanel(new BorderLayout(0, 6));
+        dados.setOpaque(false);
+        linha.add(dados, BorderLayout.CENTER);
 
         JLabel nome = new JLabel("<html>" + item.getProduto().getNome() + "</html>");
         nome.setFont(Estilo.fonte(Font.BOLD, 13));
@@ -385,7 +440,7 @@ public class TelaLoja extends JFrame {
         textos.setOpaque(false);
         textos.add(nome);
         textos.add(unitario);
-        linha.add(textos, BorderLayout.CENTER);
+        dados.add(textos, BorderLayout.CENTER);
 
         JButton menos = botaoPequeno("−");
         menos.addActionListener(e -> mudarQuantidade(item, -1));
@@ -414,7 +469,7 @@ public class TelaLoja extends JFrame {
         baixo.setOpaque(false);
         baixo.add(controles, BorderLayout.WEST);
         baixo.add(direita, BorderLayout.EAST);
-        linha.add(baixo, BorderLayout.SOUTH);
+        dados.add(baixo, BorderLayout.SOUTH);
         linha.setMaximumSize(new Dimension(Integer.MAX_VALUE, linha.getPreferredSize().height));
         return linha;
     }
@@ -442,7 +497,7 @@ public class TelaLoja extends JFrame {
 
     private static JButton botaoPequeno(String texto) {
         JButton botao = Estilo.botaoContorno(texto);
-        botao.setMargin(new java.awt.Insets(2, 8, 2, 8));
+        botao.setBorder(BorderFactory.createEmptyBorder()); // o texto ("−", "+", "×") ocupa o botão todo
         botao.setPreferredSize(new Dimension(36, 28));
         botao.setFont(Estilo.fonte(Font.BOLD, 14));
         return botao;
@@ -450,7 +505,10 @@ public class TelaLoja extends JFrame {
 
     // ---------- Meus pedidos ----------
 
-    /** Os pedidos do cliente, com o JOIN do PedidoDAO (E4). */
+    /**
+     * Os pedidos do cliente, na gaveta (D43), com o JOIN do PedidoDAO (E4). Se ele tem um
+     * carrinho, embaixo aparece "Seguir para pagamento", que abre o carrinho.
+     */
     private void mostrarMeusPedidos() {
         List<PedidoResumo> pedidos;
         try {
@@ -459,32 +517,64 @@ public class TelaLoja extends JFrame {
             Estilo.erro(this, e.getMessage());
             return;
         }
-        DefaultTableModel modelo = new DefaultTableModel(new String[] {"Nº", "Data", "Situação", "Total"}, 0) {
-            @Override public boolean isCellEditable(int linha, int coluna) { return false; }
-            @Override public Class<?> getColumnClass(int coluna) {
-                return switch (coluna) {
-                    case 0 -> Integer.class;
-                    case 3 -> BigDecimal.class;
-                    default -> String.class;
-                };
-            }
-        };
+        JPanel lista = new JPanel();
+        lista.setLayout(new BoxLayout(lista, BoxLayout.Y_AXIS));
+        lista.setBackground(Estilo.BRANCO);
         for (PedidoResumo pedido : pedidos) {
-            modelo.addRow(new Object[] {pedido.id(), Formato.dataHora(pedido.data()),
-                    nomeDoStatus(pedido.status()), pedido.total()});
+            lista.add(linhaDoPedido(pedido));
         }
-        JTable tabela = new JTable(modelo);
-        Estilo.estilizar(tabela);
+        JPanel conteudo = new JPanel(new BorderLayout());
+        conteudo.setBackground(Estilo.BRANCO);
+        if (pedidos.isEmpty()) {
+            JLabel nenhum = new JLabel("Você ainda não fez nenhum pedido.", SwingConstants.CENTER);
+            nenhum.setFont(Estilo.fonte(Font.BOLD, 15));
+            conteudo.add(nenhum, BorderLayout.CENTER);
+        } else {
+            JPanel topoDaLista = new JPanel(new BorderLayout());
+            topoDaLista.setBackground(Estilo.BRANCO);
+            topoDaLista.add(lista, BorderLayout.NORTH);
+            JScrollPane rolagem = new JScrollPane(topoDaLista);
+            rolagem.setBorder(BorderFactory.createEmptyBorder());
+            rolagem.getVerticalScrollBar().setUnitIncrement(16);
+            conteudo.add(rolagem, BorderLayout.CENTER);
+        }
+        if (carrinho != null && !carrinho.getItens().isEmpty()) {
+            JButton seguir = Estilo.botaoPrincipal("Seguir para pagamento");
+            seguir.addActionListener(e -> abrirCarrinho());
+            JPanel rodape = new JPanel(new BorderLayout());
+            rodape.setBackground(Estilo.BRANCO);
+            rodape.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(1, 0, 0, 0, Estilo.ROSA_SUAVE),
+                    BorderFactory.createEmptyBorder(14, 22, 20, 22)));
+            rodape.add(seguir, BorderLayout.CENTER);
+            conteudo.add(rodape, BorderLayout.SOUTH);
+        }
+        gaveta.abrir("MEUS PEDIDOS", conteudo, LARGURA_GAVETA);
+    }
 
-        JDialog janela = new JDialog(this, "Paper Art · Meus pedidos", true);
-        janela.getContentPane().setBackground(Estilo.BRANCO);
-        janela.setLayout(new BorderLayout(0, 14));
-        janela.getRootPane().setBorder(BorderFactory.createEmptyBorder(16, 24, 20, 24));
-        janela.add(Estilo.titulo("Meus pedidos"), BorderLayout.NORTH);
-        janela.add(Estilo.rolagem(tabela), BorderLayout.CENTER);
-        janela.setSize(620, 420);
-        janela.setLocationRelativeTo(this);
-        janela.setVisible(true);
+    /** Uma linha da lista: o número, a data e a situação à esquerda; o total à direita. */
+    private JComponent linhaDoPedido(PedidoResumo pedido) {
+        JPanel linha = new JPanel(new BorderLayout(12, 0));
+        linha.setBackground(Estilo.BRANCO);
+        linha.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Estilo.ROSA_SUAVE),
+                BorderFactory.createEmptyBorder(12, 22, 12, 22)));
+        JLabel numero = new JLabel("Pedido nº " + pedido.id());
+        numero.setFont(Estilo.fonte(Font.BOLD, 14));
+        numero.setForeground(Estilo.ROSA_FORTE);
+        JLabel quando = new JLabel(Formato.dataHora(pedido.data()) + "  ·  " + nomeDoStatus(pedido.status()));
+        quando.setFont(Estilo.fonte(Font.PLAIN, 12));
+        quando.setForeground(pedido.status() == StatusPedido.ABERTO ? Estilo.AZUL : Estilo.CINZA_TEXTO);
+        JPanel textos = new JPanel(new GridLayout(2, 1, 0, 2));
+        textos.setOpaque(false);
+        textos.add(numero);
+        textos.add(quando);
+        linha.add(textos, BorderLayout.CENTER);
+        JLabel total = new JLabel(Formato.moeda(pedido.total()));
+        total.setFont(Estilo.fonte(Font.BOLD, 15));
+        linha.add(total, BorderLayout.EAST);
+        linha.setMaximumSize(new Dimension(Integer.MAX_VALUE, linha.getPreferredSize().height));
+        return linha;
     }
 
     static String nomeDoStatus(StatusPedido status) {

@@ -226,7 +226,7 @@ public class PainelPedidos extends JPanel {
         }
         html.append("<br><b>Pagamentos</b><br>");
         for (Pagamento pagamento : pedido.getPagamentos()) {
-            html.append(escapar(DialogoPagamento.descrever(pagamento))).append(" · ")
+            html.append(escapar(PainelPagamento.descrever(pagamento))).append(" · ")
                     .append(Formato.moeda(pagamento.getValor())).append("<br>");
         }
         if (pedido.getPagamentos().isEmpty()) {

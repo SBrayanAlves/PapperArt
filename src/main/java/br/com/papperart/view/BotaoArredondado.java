@@ -1,12 +1,12 @@
 package br.com.papperart.view;
 
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -42,7 +42,9 @@ public class BotaoArredondado extends JButton {
         setBorderPainted(false);
         setFocusPainted(false);
         setOpaque(false);
-        setMargin(new Insets(9, 26, 9, 26));
+        // O espaço em volta do texto. É uma borda vazia, e não a margem, porque o FlatLaf
+        // somaria a margem com a borda dele, e o botão ficaria maior que o desenhado
+        setBorder(BorderFactory.createEmptyBorder(9, 26, 9, 26));
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
         addMouseListener(new MouseAdapter() {

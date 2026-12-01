@@ -20,13 +20,18 @@ import java.util.List;
 /**
  * O carrossel de banners da vitrine, como o da loja virtual: troca de banner sozinho
  * a cada 5 segundos, e um clique passa pro próximo. As artes são da Brittany (pasta Design).
+ * <p>
+ * Nitidez: os banners têm 2560 px e são reduzidos com qualidade alta, já no tamanho dos
+ * pixels REAIS da tela. Com o zoom do Windows em 125%, um banner de 1000 px na tela ocupa
+ * 1250 pixels de verdade: se a imagem tivesse só 1000, o Swing esticaria e ela borraria.
  */
 public class PainelBanner extends JPanel {
 
     private static final int INTERVALO = 5000; // milissegundos
-    private static final double PROPORCAO = 398.0 / 1400.0; // altura ÷ largura dos banners
+    private static final double PROPORCAO = 729.0 / 2560.0; // altura ÷ largura dos banners
 
     private final List<BufferedImage> banners = new ArrayList<>();
+    private final List<BufferedImage> prontos = new ArrayList<>(); // cada banner já no tamanho da tela
     private int atual;
 
     public PainelBanner() {
@@ -50,6 +55,7 @@ public class PainelBanner extends JPanel {
         try (InputStream arquivo = getClass().getResourceAsStream(caminho)) {
             if (arquivo != null) {
                 banners.add(ImageIO.read(arquivo));
+                prontos.add(null); // reduzido só na hora de desenhar, quando o tamanho é conhecido
             }
         } catch (IOException e) {
             // Banner que não carrega é só pulado: a vitrine funciona sem ele
@@ -75,11 +81,20 @@ public class PainelBanner extends JPanel {
             return;
         }
         Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         int largura = getWidth();
         int altura = (int) (largura * PROPORCAO);
-        g2.drawImage(banners.get(atual), 0, 0, largura, altura, null);
+
+        // O zoom do Windows (1.25 = 125%): o tamanho em pixels reais da tela
+        double zoom = g2.getTransform().getScaleX();
+        int larguraReal = (int) Math.ceil(largura * zoom);
+        int alturaReal = (int) Math.ceil(altura * zoom);
+        BufferedImage pronto = prontos.get(atual);
+        if (pronto == null || pronto.getWidth() != larguraReal || pronto.getHeight() != alturaReal) {
+            pronto = reduzir(banners.get(atual), larguraReal, alturaReal); // só quando o tamanho muda
+            prontos.set(atual, pronto);
+        }
+        g2.drawImage(pronto, 0, 0, largura, altura, null); // 1 pixel da imagem = 1 pixel da tela
 
         // As bolinhas embaixo: a do banner atual fica cheia
         int diametro = 10;
@@ -100,5 +115,27 @@ public class PainelBanner extends JPanel {
             x += diametro + espaco;
         }
         g2.dispose();
+    }
+
+    /**
+     * Reduz a imagem com qualidade: corta pela metade enquanto der e faz o último passo no
+     * tamanho exato. Reduzir muito de uma vez só (ex: de 2560 pra 600) perde detalhe e serrilha.
+     */
+    private static BufferedImage reduzir(BufferedImage origem, int largura, int altura) {
+        BufferedImage imagem = origem;
+        while (imagem.getWidth() / 2 >= largura) {
+            imagem = desenhar(imagem, imagem.getWidth() / 2, imagem.getHeight() / 2);
+        }
+        return desenhar(imagem, largura, altura);
+    }
+
+    private static BufferedImage desenhar(BufferedImage origem, int largura, int altura) {
+        BufferedImage destino = new BufferedImage(largura, altura, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = destino.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+        g.drawImage(origem, 0, 0, largura, altura, null);
+        g.dispose();
+        return destino;
     }
 }
